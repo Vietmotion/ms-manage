@@ -1,0 +1,69 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "../core/layouts/AppLayout";
+import { ProtectedRoute } from "./ProtectedRoute";
+import { SignInPage } from "../modules/auth/SignInPage";
+import { TodosPage } from "../modules/todos/TodosPage";
+import { HRPage } from "../modules/hr/HRPage";
+import { HRWorkspace } from "../modules/hr/HRWorkspace";
+import { MainboardPage } from "../modules/mainboard/MainboardPage";
+
+import { WorkWorkspace } from "../modules/hr/WorkWorkspace";
+import { MyWorkPage } from "../modules/hr/MyWorkPage";
+import { OvertimePage } from "../modules/hr/OvertimePage";
+
+import { JobsPage } from "../modules/jobs/JobsPage";
+
+function ForbiddenPage() {
+  return (
+    <div className="center-screen">
+      <div className="panel">
+        <h2>Permission Required</h2>
+        <p>Your role does not have access to this section.</p>
+      </div>
+    </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/signin" element={<SignInPage />} />
+      <Route path="/forbidden" element={<ForbiddenPage />} />
+
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="/projects" replace />} />
+        <Route path="/projects" element={<MainboardPage />} />
+        <Route path="/todos" element={<TodosPage scope="all" />} />
+        <Route path="/my-tasks" element={<TodosPage scope="mine" />} />
+        <Route path="/my-work" element={<WorkWorkspace />}>
+          <Route index element={<MyWorkPage />} />
+          <Route path="jobs" element={<JobsPage />} />
+        </Route>
+        <Route path="/jobs" element={<Navigate to="/my-work/jobs" replace />} />
+        <Route
+          path="/hr"
+          element={
+            <ProtectedRoute allowedRoles={["admin", "hr", "manager"]}>
+              <HRWorkspace />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<HRPage />} />
+          <Route path="overtime" element={<ProtectedRoute allowedRoles={["admin"]}><OvertimePage /></ProtectedRoute>} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/projects" replace />} />
+    </Routes>
+  );
+}
+
+
+
+

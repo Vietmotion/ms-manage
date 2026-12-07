@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.firebase/
+firebase-debug*.log
+/app/vite.config.js
+/app/vite.config.d.ts
+/app/vite.config.*.timestamp-*.mjs
+/ava/

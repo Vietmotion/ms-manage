@@ -1,0 +1,34 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function role() {
+      return firestore.get(/databases/(default)/documents/users/$(uid())).data.role;
+    }
+
+    function hasRole(roles) {
+      return signedIn() && role() in roles;
+    }
+
+    match /avatars/{userId}/{fileName} {
+      allow read: if signedIn();
+      allow write: if signedIn() && userId == uid();
+    }
+
+    match /leaveAttachments/{userId}/{fileName} {
+      allow read: if signedIn() && (userId == uid() || hasRole(['admin', 'manager', 'hr']));
+      allow write: if signedIn() && (userId == uid() || hasRole(['admin', 'hr']));
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

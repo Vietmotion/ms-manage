@@ -1,0 +1,330 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function currentUser() {
+      return get(/databases/$(database)/documents/users/$(uid()));
+    }
+
+    function role() {
+      return currentUser().data.role;
+    }
+
+    function hasRole(roles) {
+      return signedIn() && role() in roles;
+    }
+
+    function isOwner(fieldName) {
+      return signedIn() && resource.data[fieldName] == uid();
+    }
+
+    function isTaskAssignee() {
+      return signedIn() && (
+        resource.data.assigneeUid == uid() ||
+        ('assigneeUids' in resource.data && uid() in resource.data.assigneeUids)
+      );
+    }
+
+    function isIncomingOwner(fieldName) {
+      return signedIn() && request.resource.data[fieldName] == uid();
+    }
+
+    function isProjectMember() {
+      return signedIn() && uid() in resource.data.memberUids;
+    }
+
+    function isDirectManager(employeeId) {
+      return signedIn() &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.managerUid == uid();
+    }
+
+    function ownsEmployee(employeeId) {
+      return signedIn() && employeeId is string &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.userUid == uid();
+    }
+
+    function workDate(date) {
+      return date is string && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validMinutes(data, rest) {
+      return data.startMinute is int && data.endMinute is int &&
+        data.startMinute >= 0 && data.endMinute < 1440 &&
+        rest is int && rest >= 0 && data.minutes is int &&
+        data.minutes == data.endMinute - data.startMinute - rest && data.minutes > 0;
+    }
+
+    function workText(value) {
+      return value is string && value.size() > 0 && value.size() <= 1000;
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (userId == uid() || hasRole(['admin', 'hr', 'manager']));
+      allow create: if signedIn() && userId == uid() && request.resource.data.role == 'staff' && !('employeeId' in request.resource.data) &&
+        request.resource.data.uid == uid() && request.resource.data.email == request.auth.token.email;
+      allow update: if hasRole(['admin']) ||
+        (signedIn() && (userId == uid() || hasRole(['hr'])) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'employeeId', 'uid', 'email']));
+      allow delete: if hasRole(['admin']);
+    }
+
+    match /projects/{projectId} {
+      allow read: if hasRole(['admin', 'manager', 'hr']) || isProjectMember();
+      allow create, update, delete: if hasRole(['admin', 'manager']);
+    }
+
+    function validTaskJob() {
+      let jobId = request.resource.data.get('jobId', null);
+      return jobId == null || isActiveJob(jobId);
+    }
+
+    match /tasks/{taskId} {
+      allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
+      allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob();
+      allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob());
+      allow delete: if hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid');
+    }
+
+    match /employees/{employeeId} {
+      allow read: if hasRole(['admin', 'hr']) || (signedIn() && resource.data.userUid == uid()) || (signedIn() && resource.data.managerUid == uid());
+      allow create: if hasRole(['admin', 'hr']) && request.resource.data.userUid == null;
+      allow update: if hasRole(['admin']) ||
+        (hasRole(['hr']) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']));
+      allow delete: if hasRole(['admin', 'hr']);
+    }
+
+    match /employeeCompensation/{employeeId} {
+      allow read, delete: if hasRole(['admin', 'hr']);
+      allow create, update: if hasRole(['admin', 'hr']) &&
+        request.resource.data.keys().hasOnly(['monthlySalaryVnd', 'officialProfile', 'updatedAt']) &&
+        (!('monthlySalaryVnd' in request.resource.data) ||
+          (request.resource.data.monthlySalaryVnd is int &&
+            request.resource.data.monthlySalaryVnd >= 0 &&
+            request.resource.data.monthlySalaryVnd <= 9007199254740991)) &&
+        (!('officialProfile' in request.resource.data) ||
+          (request.resource.data.officialProfile is map &&
+            request.resource.data.officialProfile.keys().hasOnly([
+              'sourcePeriod', 'birthDate', 'identityNumber', 'socialInsuranceNumber', 'taxCode',
+              'probationDate', 'contractDate', 'insuranceBook', 'unlabeledPayVnd', 'dailyPayVnd',
+              'hourlyPayVnd', 'endDate', 'remarks', 'notes', 'overtimeNote'
+            ]))) &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    match /leaveRequests/{requestId} {
+      allow read: if hasRole(['admin', 'hr']) || isOwner('userUid') || isDirectManager(resource.data.employeeId);
+      allow create: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
+        request.resource.data.keys().hasOnly([
+          'employeeId', 'userUid', 'leaveType', 'startDate', 'endDate', 'reason', 'status',
+          'approverUid', 'approvedAt', 'rejectionReason', 'attachmentPath', 'createdAt', 'updatedAt'
+        ]) && request.resource.data.status == 'pending' &&
+        request.resource.data.leaveType in ['annual', 'sick', 'unpaid'] &&
+        workDate(request.resource.data.startDate) && workDate(request.resource.data.endDate) &&
+        request.resource.data.startDate <= request.resource.data.endDate && workText(request.resource.data.reason) &&
+        request.resource.data.approverUid == null && request.resource.data.approvedAt == null &&
+        request.resource.data.rejectionReason == null && request.resource.data.attachmentPath == null &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if (hasRole(['admin', 'hr']) || isDirectManager(resource.data.employeeId)) &&
+        resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.approverUid == uid() && request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'approverUid', 'approvedAt', 'rejectionReason', 'updatedAt'
+        ]);
+      allow delete: if hasRole(['admin', 'hr']);
+    }
+
+    function matchingWorkTotal(logId, data) {
+      let total = getAfter(/databases/$(database)/documents/workDayTotals/$(logId)).data;
+      return total.userUid == data.userUid && total.employeeId == data.employeeId &&
+        total.date == data.date && total.minutes == data.minutes && total.updatedAt == request.time;
+    }
+
+    function actualWorkMinutes(logId, employeeId) {
+      let logPath = /databases/$(database)/documents/workLogs/$(logId);
+      return existsAfter(logPath) && getAfter(logPath).data.employeeId == employeeId
+        ? getAfter(logPath).data.minutes : 0;
+    }
+
+    match /workLogs/{logId} {
+      allow get: if isOwner('userUid') || (signedIn() && logId.split('_')[0] == uid());
+      allow list: if isOwner('userUid');
+      allow create, update: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
+        (resource == null || isOwner('userUid')) && workDate(request.resource.data.date) &&
+        logId == uid() + '_' + request.resource.data.date && request.resource.data.updatedAt == request.time &&
+        request.resource.data.keys().hasOnly([
+          'employeeId', 'userUid', 'date', 'startMinute', 'endMinute', 'breakMinutes', 'minutes', 'updatedAt'
+        ]) && validMinutes(request.resource.data, request.resource.data.breakMinutes) &&
+        matchingWorkTotal(logId, request.resource.data);
+    }
+
+    function linkedOvertime(data) {
+      let overtime = getAfter(/databases/$(database)/documents/overtimeRequests/$(data.overtimeId)).data;
+      return overtime.userUid == data.userUid && overtime.employeeId == data.employeeId && overtime.date == data.date;
+    }
+
+    match /workDayTotals/{logId} {
+      allow get: if isOwner('userUid') || (signedIn() && logId.split('_')[0] == uid()) ||
+        (hasRole(['admin']) && resource.data.hasOvertime == true);
+      allow list: if isOwner('userUid') || (hasRole(['admin']) && resource.data.hasOvertime == true);
+      allow create, update: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
+        (resource == null || isOwner('userUid')) && workDate(request.resource.data.date) &&
+        logId == uid() + '_' + request.resource.data.date && request.resource.data.updatedAt == request.time &&
+        request.resource.data.keys().hasOnly(['employeeId', 'userUid', 'date', 'minutes', 'hasOvertime', 'overtimeId', 'updatedAt']) &&
+        request.resource.data.minutes == actualWorkMinutes(logId, request.resource.data.employeeId) && (
+          (request.resource.data.hasOvertime == false && request.resource.data.overtimeId == null &&
+            (resource == null || resource.data.employeeId != request.resource.data.employeeId || resource.data.hasOvertime == false)) ||
+          (request.resource.data.hasOvertime == true && request.resource.data.overtimeId is string &&
+            linkedOvertime(request.resource.data))
+        );
+    }
+
+    function hasWorkTotalForOvertime(requestId, data) {
+      let day = data.userUid + '_' + data.date;
+      let total = getAfter(/databases/$(database)/documents/workDayTotals/$(day)).data;
+      return total.userUid == data.userUid && total.employeeId == data.employeeId &&
+        total.date == data.date && total.updatedAt == request.time && total.overtimeId == requestId;
+    }
+
+    function isJobAccount() {
+      let employeeId = currentUser().data.get('employeeId', '');
+      return employeeId is string && employeeId.size() > 0 &&
+        ownsEmployee(employeeId) &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('jobTitle', '')
+          .trim().lower().matches('^((junior|senior) )?account( executive)?$');
+    }
+
+    function canManageJobs() {
+      return signedIn() && ((hasRole(['admin']) && request.auth.token.email == 'vietle@mightystone.vn') || isJobAccount());
+    }
+
+    function validNewJobCode(jobId, data) {
+      let counter = getAfter(/databases/$(database)/documents/jobSettings/codes).data;
+      let number = data.codeNumber;
+      let prefix = (number < 10 ? '0' : '') + string(number);
+      return number is int && number > 0 && counter.lastNumber == number &&
+        counter.lastJobId == jobId && data.code is string &&
+        data.code.matches('^' + prefix + '-[A-Z]{1,3}$');
+    }
+
+    function canAdvanceJobCode() {
+      let data = request.resource.data;
+      let jobPath = /databases/$(database)/documents/jobs/$(data.lastJobId);
+      return data.keys().hasOnly(['lastNumber', 'lastJobId']) &&
+        data.lastJobId is string && data.lastJobId.matches('^JB-([a-zA-Z0-9]{8}|[a-zA-Z0-9]{20})$') &&
+        data.lastNumber is int && data.lastNumber == (resource == null ? 1 : resource.data.lastNumber + 1) &&
+        (!exists(jobPath) || !('code' in get(jobPath).data)) &&
+        getAfter(jobPath).data.codeNumber == data.lastNumber &&
+        getAfter(jobPath).data.code is string;
+    }
+
+    match /jobSettings/codes {
+      allow read: if canManageJobs();
+      allow create, update: if canManageJobs() && canAdvanceJobCode();
+    }
+
+    function validJob(jobId, data) {
+      return jobId.matches('^JB-([a-zA-Z0-9]{8}|[a-zA-Z0-9]{20})$') &&
+        data.keys().hasOnly(['name', 'nameKey', 'status', 'createdAt', 'createdBy', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'phase']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.name == data.name.trim().replace('[ ]+', ' ') &&
+        data.nameKey == 'n-' + data.name.lower().replace('%', '%25').replace('/', '%2f') &&
+        data.status in ['active', 'archived'] && data.updatedAt == request.time &&
+        (!('receivedDate' in data) || data.receivedDate == null || workDate(data.receivedDate)) &&
+        (!('customer' in data) || (data.customer is string && data.customer.size() <= 120)) &&
+        (!('phase' in data) || (data.phase in ['contact', 'awaiting_reward', 'in_progress', 'acceptance', 'completed', 'canceled'] &&
+          data.status == (data.phase == 'canceled' ? 'archived' : 'active'))) &&
+        getAfter(/databases/$(database)/documents/jobNames/$(data.nameKey)).data.jobId == jobId;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if signedIn();
+      allow create: if canManageJobs() && validJob(jobId, request.resource.data) && validNewJobCode(jobId, request.resource.data) &&
+        request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
+      allow update: if canManageJobs() && validJob(jobId, request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nameKey', 'status', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'phase']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['code', 'codeNumber']) ||
+          (!('code' in resource.data) && validNewJobCode(jobId, request.resource.data))) &&
+        (resource.data.nameKey == request.resource.data.nameKey ||
+          !existsAfter(/databases/$(database)/documents/jobNames/$(resource.data.nameKey)));
+    }
+
+    match /jobNames/{nameKey} {
+      allow read: if canManageJobs();
+      allow create: if canManageJobs() && request.resource.data.keys().hasOnly(['jobId']) &&
+        request.resource.data.jobId is string &&
+        getAfter(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.nameKey == nameKey;
+      allow delete: if canManageJobs() &&
+        getAfter(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.nameKey != nameKey;
+    }
+
+    function isActiveJob(jobId) {
+      return jobId is string && jobId.matches('^JB-([a-zA-Z0-9]{8}|[a-zA-Z0-9]{20})$') &&
+        get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'active';
+    }
+
+    match /overtimeRequests/{requestId} {
+      allow read: if hasRole(['admin']) || isOwner('userUid');
+      allow create: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
+        request.resource.data.keys().hasOnly([
+          'employeeId', 'userUid', 'jobId', 'date', 'startMinute', 'endMinute', 'minutes', 'reason', 'status',
+          'reviewNote', 'response', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) && request.resource.data.status == 'pending' && request.resource.data.reviewNote == '' &&
+        request.resource.data.response == '' && request.resource.data.reviewedBy == null &&
+        request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
+        workDate(request.resource.data.date) && workText(request.resource.data.reason) &&
+        validMinutes(request.resource.data, 0) && isActiveJob(request.resource.data.jobId) &&
+        hasWorkTotalForOvertime(requestId, request.resource.data);
+      allow update: if request.resource.data.updatedAt == request.time && (
+        (hasRole(['admin']) && resource.data.status == 'pending' &&
+          request.resource.data.status in ['approved', 'rejected', 'clarification'] &&
+          request.resource.data.reviewedBy == uid() &&
+          ((request.resource.data.status == 'approved' && request.resource.data.reviewNote == '') ||
+            workText(request.resource.data.reviewNote)) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewNote', 'reviewedBy', 'updatedAt'])) ||
+        (isOwner('userUid') && ownsEmployee(resource.data.employeeId) && resource.data.status == 'clarification' &&
+          request.resource.data.status == 'pending' && workText(request.resource.data.response) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'response', 'updatedAt']))
+      );
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if signedIn();
+      allow create, update, delete: if hasRole(['admin', 'manager', 'hr']);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientUid == uid();
+      allow create: if hasRole(['admin', 'manager', 'hr']);
+      allow update, delete: if signedIn() && resource.data.recipientUid == uid();
+    }
+
+    match /task_comments/{commentId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.authorUid == uid();
+      allow update, delete: if signedIn() && resource.data.authorUid == uid();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
