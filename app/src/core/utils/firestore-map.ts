@@ -1,6 +1,6 @@
 import type { DocumentData, QueryDocumentSnapshot } from "firebase/firestore";
 
-function toIso(value: unknown): string {
+export function toIso(value: unknown): string {
   if (!value) {
     return "";
   }

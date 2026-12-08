@@ -2192,17 +2192,6 @@ a {
   margin: 0;
 }
 
-.hr-directory-import label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  font-size: 0.85rem;
-}
-
-.hr-directory-import input {
-  max-width: 100%;
-}
 .hr-filters > label,
 .form-grid label {
   display: grid;
@@ -2515,7 +2504,7 @@ a {
 
 
 
-.hr-directory-import,
+.hr-directory-actions,
 .hr-create-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2700,6 +2689,26 @@ a {
   font-weight: 650;
 }
 
+select {
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background-color: var(--field-bg);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+select:enabled {
+  cursor: pointer;
+}
+
+select:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 2px;
+}
+
 select:not([multiple]):not([size]) {
   appearance: none;
   padding-inline-end: 2rem;
@@ -2739,6 +2748,11 @@ input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"], 
     background-image: none;
     padding-inline-end: revert;
   }
+}
+
+.finance-period-filters {
+  width: min(100%, 22rem);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 }
 
 .finance-metrics {

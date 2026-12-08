@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-export function useColumnVisibility() {
-  const [hidden, setHidden] = useState<string[]>([]);
+export function useColumnVisibility(defaultHidden: readonly string[] = []) {
+  const [hidden, setHidden] = useState<string[]>(() => [...defaultHidden]);
   return {
     isVisible: (id: string) => !hidden.includes(id),
     setVisible: (id: string, visible: boolean) => setHidden((current) =>

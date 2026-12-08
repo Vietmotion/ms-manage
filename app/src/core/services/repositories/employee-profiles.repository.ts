@@ -1,5 +1,6 @@
 import { collection, deleteField, doc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../firebase/config";
+import { toIso } from "../../utils/firestore-map";
 import type { EmployeeRecord } from "../../types/domain";
 
 export type EmployeeFields = Pick<EmployeeRecord,
@@ -52,7 +53,7 @@ export function subscribeEmployeeCompensation(
       return [record.id, {
         monthlySalaryVnd: data.monthlySalaryVnd,
         officialProfile: data.officialProfile,
-        revision: data.updatedAt?.toDate().toISOString()
+        revision: toIso(data.updatedAt) || undefined
       }];
     })));
   }, onError);
@@ -69,12 +70,12 @@ export async function saveEmployeeChanges(changes: EmployeeChange[], uid: string
         change.salary === undefined && !change.officialProfile ? undefined : transaction.get(salaryRef)
       ]);
       const updated = profile.data()?.updatedAt;
-      const revision = typeof updated === "string" ? updated : updated?.toDate().toISOString();
+      const revision = toIso(updated);
       if (profile.exists() !== Boolean(change.current) ||
           (change.current && revision && revision !== change.current.updatedAt) ||
           (salary && ((salary.data()?.monthlySalaryVnd ?? null) !== (change.currentSalary ?? null) ||
-            (change.officialProfile && salary.data()?.updatedAt?.toDate().toISOString() !== change.compensationRevision)))) {
-        throw new Error("An employee record changed. Refresh the import preview or reopen the editor and try again.");
+            (change.officialProfile && (toIso(salary.data()?.updatedAt) || undefined) !== change.compensationRevision)))) {
+        throw new Error("Hồ sơ đã thay đổi. Hãy mở lại hồ sơ rồi lưu lại.");
       }
       return { change, profileRef, salaryRef };
     }));

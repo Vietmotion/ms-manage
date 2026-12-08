@@ -82,7 +82,7 @@ export function FinanceReportPage() {
   return <div className="stack-gap">
     <section className="panel stack-gap">
       <header className="ms-work-heading"><h2>Báo cáo tài chính</h2>
-        <div className="inline-actions hr-filters">
+        <div className="hr-filters finance-period-filters">
           <label>Xem theo <select value={groupByYear ? "year" : "month"}
             onChange={(event) => setGroupByYear(event.target.value === "year")}>
             <option value="month">Tháng</option>
