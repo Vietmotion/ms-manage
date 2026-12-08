@@ -346,6 +346,12 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
           officialDates.has(key) ? employeeDate(input) : input;
         return (details?.[key] ?? "") === (next ?? "") ? [] : [[key, next]];
       }));
+      const changedToResigned = nextStatus === "resigned" &&
+        edited.profile.status !== "resigned" && edited.profile.status !== "inactive";
+      if (changedToResigned && !edited.canEditPrivateFields) {
+        throw new Error("Mở lại hồ sơ sau khi dữ liệu lương tải xong để ghi ngày nghỉ việc.");
+      }
+      if (changedToResigned && !value("endDate")) officialProfile.endDate = currentDate;
       const note = value("notes");
       if (edited.canEditPrivateFields && note !== combinedNote(details)) {
         officialProfile.notes = note;
@@ -357,6 +363,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
         officialProfile: officialProfile && Object.keys(officialProfile).length ? officialProfile : undefined,
         compensationRevision: edited.compensation?.revision,
         salary: salary === edited.salary ? undefined : salary,
+        salaryEffectiveDate: employeeDate(value("salaryEffectiveDate")),
         fields: {
           employeeCode: edited.profile.employeeCode, fullName, email,
           companyEmail: value("companyEmail"),
@@ -475,7 +482,11 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       {edited && canEdit && (
         <EmployeeEditorDialog key={edited.profile.id} onCancel={() => { if (!busy) setEdited(null); }}>
           <form className="hr-profile-editor" onSubmit={saveEditor}>
-            <h3 id="hr-editor-title">Chỉnh sửa hồ sơ</h3>
+            <header className="modal-topbar">
+              <h3 id="hr-editor-title">Chỉnh sửa hồ sơ</h3>
+              <button type="button" className="modal-close-btn" aria-label="Đóng chỉnh sửa hồ sơ"
+                disabled={busy} onClick={() => setEdited(null)}>×</button>
+            </header>
             {error && <p className="error-text" role="alert">{error}</p>}
             <fieldset className="hr-editor-section">
               <legend>Thông tin cơ bản và liên hệ</legend>
@@ -515,6 +526,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
                 <legend>Thông tin lương</legend>
                 <div className="form-grid hr-editor-fields">
                   <label>Lương net chính thức (VND) <MoneyInput name="salary" amount={edited.salary} /></label>
+                  <label>Áp dụng mức lương mới từ <input name="salaryEffectiveDate" type="date" defaultValue={currentDate} max={currentDate} /></label>
                   {payrollFields.map(renderOfficialField)}
                 </div>
               </fieldset>

@@ -3,6 +3,7 @@ import { db } from "../../../firebase/config";
 
 export const expenseCategories = {
   payroll: "Lương",
+  payroll_bonus: "Thưởng",
   office: "Văn phòng",
   utilities: "Điện nước",
   software: "Phần mềm",

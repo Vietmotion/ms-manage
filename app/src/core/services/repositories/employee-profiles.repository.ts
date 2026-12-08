@@ -1,5 +1,6 @@
 import { collection, deleteField, doc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../firebase/config";
+import { employmentDate } from "../../utils/employee-pay";
 import { toIso } from "../../utils/firestore-map";
 import type { EmployeeRecord } from "../../types/domain";
 
@@ -24,7 +25,13 @@ export interface OfficialEmployeeProfile {
   overtimeNote?: string;
 }
 
+export interface SalaryChange {
+  effectiveDate: string;
+  monthlySalaryVnd: number | null;
+}
+
 export interface EmployeeCompensation {
+  salaryHistory?: SalaryChange[];
   monthlySalaryVnd?: number;
   officialProfile?: OfficialEmployeeProfile;
   revision?: string;
@@ -34,6 +41,7 @@ export interface EmployeeChange {
   current?: EmployeeRecord;
   fields: Partial<EmployeeFields> & Pick<EmployeeFields, "employeeCode" | "fullName">;
   salary?: number | null;
+  salaryEffectiveDate?: string;
   currentSalary?: number | null;
   officialProfile?: OfficialEmployeeProfile;
   compensationRevision?: string;
@@ -52,6 +60,7 @@ export function subscribeEmployeeCompensation(
       const data = record.data();
       return [record.id, {
         monthlySalaryVnd: data.monthlySalaryVnd,
+        salaryHistory: data.salaryHistory,
         officialProfile: data.officialProfile,
         revision: toIso(data.updatedAt) || undefined
       }];
@@ -74,13 +83,27 @@ export async function saveEmployeeChanges(changes: EmployeeChange[], uid: string
       if (profile.exists() !== Boolean(change.current) ||
           (change.current && revision && revision !== change.current.updatedAt) ||
           (salary && ((salary.data()?.monthlySalaryVnd ?? null) !== (change.currentSalary ?? null) ||
-            (change.officialProfile && (toIso(salary.data()?.updatedAt) || undefined) !== change.compensationRevision)))) {
+            ((change.officialProfile || change.salary !== undefined) && (toIso(salary.data()?.updatedAt) || undefined) !== change.compensationRevision)))) {
         throw new Error("Hồ sơ đã thay đổi. Hãy mở lại hồ sơ rồi lưu lại.");
       }
-      return { change, profileRef, salaryRef };
+      let salaryHistory: SalaryChange[] | undefined;
+      if (change.salary !== undefined) {
+        const previous = salary?.data();
+        const history: SalaryChange[] = previous?.salaryHistory ??
+          (typeof previous?.monthlySalaryVnd === "number"
+            ? [{ effectiveDate: "0001-01-01", monthlySalaryVnd: previous.monthlySalaryVnd }]
+            : []);
+        const today = employmentDate();
+        const effectiveDate = change.salaryEffectiveDate || today;
+        if (effectiveDate > today || effectiveDate < (history[history.length - 1]?.effectiveDate ?? "")) {
+          throw new Error("Ngày áp dụng lương phải từ lần cập nhật gần nhất đến hôm nay.");
+        }
+        salaryHistory = [...history, { effectiveDate, monthlySalaryVnd: change.salary }];
+      }
+      return { change, profileRef, salaryRef, salaryHistory };
     }));
 
-    for (const { change, profileRef, salaryRef } of pending) {
+    for (const { change, profileRef, salaryRef, salaryHistory } of pending) {
       if (!change.current) {
         transaction.set(profileRef, {
           userUid: null, email: "", phone: null, jobTitle: "",
@@ -94,6 +117,7 @@ export async function saveEmployeeChanges(changes: EmployeeChange[], uid: string
       if (change.salary !== undefined || change.officialProfile) {
         transaction.set(salaryRef, {
           ...(change.salary === undefined ? {} : { monthlySalaryVnd: change.salary ?? deleteField() }),
+          ...(salaryHistory ? { salaryHistory } : {}),
           ...(change.officialProfile ? { officialProfile: change.officialProfile } : {}),
           updatedAt: serverTimestamp()
         }, { merge: true });

@@ -132,11 +132,13 @@ service cloud.firestore {
       allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']);
       allow delete: if canManageEmployees();
       allow create, update: if canManageEmployees() &&
-        request.resource.data.keys().hasOnly(['monthlySalaryVnd', 'officialProfile', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['monthlySalaryVnd', 'salaryHistory', 'officialProfile', 'updatedAt']) &&
         (!('monthlySalaryVnd' in request.resource.data) ||
           (request.resource.data.monthlySalaryVnd is int &&
             request.resource.data.monthlySalaryVnd >= 0 &&
             request.resource.data.monthlySalaryVnd <= 9007199254740991)) &&
+        (!('salaryHistory' in request.resource.data) ||
+          (request.resource.data.salaryHistory is list && request.resource.data.salaryHistory.size() <= 480)) &&
         (!('officialProfile' in request.resource.data) ||
           (request.resource.data.officialProfile is map &&
             request.resource.data.officialProfile.keys().hasOnly([
@@ -345,7 +347,7 @@ service cloud.firestore {
     function validFinanceExpense(data) {
       return data.keys().hasOnly(['date', 'name', 'category', 'method', 'amount', 'notes', 'revision', 'updatedAt']) &&
         workDate(data.date) && data.name is string && data.name.trim().size() > 0 && data.name.size() <= 120 &&
-        data.category in ['payroll', 'office', 'utilities', 'software', 'equipment', 'petty_cash', 'onset', 'gifts', 'social_insurance', 'taxes'] &&
+        data.category in ['payroll', 'payroll_bonus', 'office', 'utilities', 'software', 'equipment', 'petty_cash', 'onset', 'gifts', 'social_insurance', 'taxes'] &&
         data.method in ['company', 'personal', 'cash'] &&
         data.amount is int && data.amount > 0 && data.amount <= 1000000000000 &&
         data.notes is string && data.notes.size() <= 2000 && data.revision is int && data.updatedAt == request.time;
