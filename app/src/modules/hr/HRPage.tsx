@@ -147,9 +147,9 @@ export function HRPage() {
                 placeholder="email@company.vn | email@gmail.com" required />
             </label>
             <label>Chức danh
-              <select name="jobTitle" defaultValue="" required>
+              <select name="jobTitle" translate="no" defaultValue="" required>
                 <option value="">Chọn chức danh</option>
-                {employeeJobTitles.map((title) => <option key={title}>{title}</option>)}
+                {employeeJobTitles.map((title) => <option key={title} value={title}>{title}</option>)}
               </select>
             </label>
             {createError && <p className="error-text" role="alert">{createError}</p>}

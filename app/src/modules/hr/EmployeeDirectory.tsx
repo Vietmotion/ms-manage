@@ -492,9 +492,9 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
               <legend>Công việc và hợp đồng</legend>
               <div className="form-grid hr-editor-fields">
                 <label>Chức danh
-                  <select name="jobTitle" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)}>
+                  <select name="jobTitle" translate="no" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)}>
                     <option value="">{edited.profile.jobTitle || "Chọn chức danh"}</option>
-                    {employeeJobTitles.map((title) => <option key={title}>{title}</option>)}
+                    {employeeJobTitles.map((title) => <option key={title} value={title}>{title}</option>)}
                   </select>
                 </label>
                 <label>Trạng thái <select name="status" defaultValue={edited.profile.status === "probation"
