@@ -2,7 +2,8 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null &&
+        firestore.get(/databases/(default)/documents/users/$(uid())).data.get('accessStatus', 'approved') == 'approved';
     }
 
     function uid() {

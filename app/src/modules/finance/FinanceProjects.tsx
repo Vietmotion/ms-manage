@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
+import type { FinanceEntry, FinanceProject } from "../../core/services/repositories/finance.repository";
+import { jobDisplayId, jobPhases, saveJob, type JobPhase, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { employmentDate } from "../../core/utils/employee-pay";
+import { FinanceNotes, FinanceNotesInput } from "./FinanceNotes";
+import { financeSearchText } from "./finance-search";
+
+const phases: Partial<Record<JobPhase, string>> = {
+  contact: "Brief", rewarded: "Reward", in_progress: "Đang làm", acceptance: "Đang nghiệm thu", completed: "Done", canceled: "Cancel"
+};
+
+const format = new Intl.NumberFormat("vi-VN");
+const money = (value: number) => `${format.format(value)} ₫`;
+const showDate = (value?: string | null) => value ? value.split("-").reverse().join("/") : "—";
+const projectPhase = (job: JobRecord) => job.phase ?? (job.status === "archived" ? "canceled" : "in_progress");
+
+interface Props {
+  canEdit: boolean;
+  uid: string;
+  jobs: JobRecord[];
+  projects: Map<string, FinanceProject>;
+  entries: FinanceEntry[];
+  outsourceTotals: Map<string, number> | null;
+  onReceipt: (jobId: string, entry?: FinanceEntry) => void;
+  onDeleteReceipt: (entry: FinanceEntry) => void;
+}
+
+export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsourceTotals, onReceipt, onDeleteReceipt }: Props) {
+  const [editor, setEditor] = useState<JobRecord | "new" | null>(null);
+  const [finance, setFinance] = useState<FinanceProject>();
+  const [client, setClient] = useState("");
+  const [newClient, setNewClient] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [clientFilter, setClientFilter] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const clients = [...new Set(jobs.map((job) => job.customer?.trim()).filter((name): name is string => !!name))]
+    .sort((a, b) => a.localeCompare(b, "vi"));
+  const keyword = financeSearchText(search);
+  const visible = jobs.filter((job) => (!statusFilter || projectPhase(job) === statusFilter) &&
+    (!clientFilter || job.customer?.trim() === clientFilter) &&
+    [job.name, job.code ?? "", job.id, job.customer ?? ""].some((value) => financeSearchText(value).includes(keyword)));
+
+  useEffect(() => {
+    if (editor && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [editor]);
+
+  function open(job: JobRecord | "new") {
+    setClient(job === "new" ? "" : job.customer ?? "");
+    setNewClient(false);
+    setError("");
+    setNotice("");
+    setFinance(job === "new" ? undefined : projects.get(job.id));
+    setEditor(job);
+  }
+
+  const current = editor && editor !== "new" ? editor : undefined;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor || busy) return;
+    const data = new FormData(event.currentTarget);
+    const read = (key: string) => String(data.get(key) ?? "").trim();
+    setError("");
+    setBusy(true);
+    try {
+      const contractVnd = parseWholeVnd(read("contract")) ?? 0;
+      const outsourceVnd = parseWholeVnd(read("outsource")) ?? finance?.outsourceVnd ?? 0;
+      const receivedDate = read("receivedDate");
+      const rewardDate = read("rewardDate");
+      if (![contractVnd, outsourceVnd].every((amount) => Number.isSafeInteger(amount) && amount >= 0 && amount <= 1_000_000_000_000)) {
+        throw new Error("Kiểm tra số tiền hợp đồng và outsource.");
+      }
+      if (rewardDate && receivedDate && rewardDate < receivedDate) throw new Error("Ngày reward phải từ ngày brief trở đi.");
+      await saveJob({
+        name: read("name"),
+        customer: newClient ? read("newClient") : client,
+        receivedDate,
+        phase: read("phase") as JobPhase
+      }, uid, current, { rewardDate: rewardDate || null, contractVnd, outsourceVnd, notes: read("notes"),
+        vatBasisPoints: finance?.vatBasisPoints ?? 0, revision: finance?.revision ?? 0 });
+      setNotice(current ? "Đã cập nhật dự án." : "Đã tạo dự án và cấp mã job.");
+      dialog.current?.close();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể lưu dự án.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel stack-gap">
+    <header className="ms-work-heading"><h2>Dự án</h2>
+      {canEdit && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
+    </header>
+    <div className="form-grid finance-filters">
+      <label>Tìm dự án <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+        placeholder="Tên job, mã job hoặc client" /></label>
+      <label>Trạng thái <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+        <option value="">Tất cả trạng thái</option>
+        {Object.entries(jobPhases).map(([value, label]) => <option key={value} value={value}>{phases[value as JobPhase] ?? label}</option>)}
+      </select></label>
+      <label>Client <select value={clientFilter} onChange={(event) => setClientFilter(event.target.value)}>
+        <option value="">Tất cả client</option>
+        {clients.map((name) => <option key={name}>{name}</option>)}
+      </select></label>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+    <div className="hr-scroll"><table className="hr-table">
+      <thead><tr>{["Dự án", "Client", "Ngày brief", "Ngày reward", "Trạng thái", "Tổng giá trị hợp đồng", "Thực thu", "Outsource", "Còn phải thu", "Notes", "Thao tác"]
+        .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{visible.map((job) => {
+        const project = projects.get(job.id);
+        const receipts = entries.filter((entry) => entry.jobId === job.id && entry.kind === "receipt").slice().reverse();
+        const received = receipts.reduce((sum, entry) => sum + entry.amount, 0);
+        const total = project?.contractVnd ?? null;
+        const outsource = outsourceTotals?.get(job.id) ?? project?.outsourceVnd;
+        const phase = projectPhase(job);
+        return <tr key={job.id}>
+          <th scope="row">{job.name} <small>· {jobDisplayId(job)}</small></th><td>{job.customer || "—"}</td>
+          <td>{showDate(job.receivedDate ?? job.createdDate)}</td><td>{showDate(project?.rewardDate)}</td>
+          <td>{phases[phase] ?? jobPhases[phase]}</td>
+          <td>{total === null ? "—" : money(total)}</td>
+          <td>{receipts.length ? <details>
+            <summary>{money(received)} · {receipts.length} đợt</summary>
+            <ol>{receipts.map((entry) => <li key={entry.id}>
+              <p>{showDate(entry.date)} · {money(entry.amount)}{entry.note && ` · ${entry.note}`}</p>
+              {canEdit && <div className="inline-actions">
+                <button type="button" className="ghost-btn" aria-label="Sửa khoản thu" onClick={() => onReceipt(job.id, entry)}>Sửa</button>
+                <button type="button" className="ghost-btn" aria-label="Xoá khoản thu" onClick={() => onDeleteReceipt(entry)}>Xoá</button>
+              </div>}
+            </li>)}</ol>
+          </details> : money(0)}</td>
+          <td>{outsourceTotals && outsource !== undefined ? money(outsource) : "—"}</td>
+          <td>{total === null ? "—" : money(Math.max(total - received, 0))}</td>
+          <td><FinanceNotes notes={project?.notes} /></td>
+          <td>{canEdit && <div className="inline-actions">
+            <button type="button" className="ghost-btn" onClick={() => open(job)}>Sửa</button>
+            <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>
+          </div>}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>
+    {!visible.length && <p className="muted">{jobs.length ? "Không có dự án phù hợp." : "Chưa có dự án."}</p>}
+    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-project-editor"
+      onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
+      <header className="modal-topbar"><h2 id="finance-project-editor">{current ? "Sửa dự án" : "Thêm dự án"}</h2></header>
+      <form className="form-grid" onSubmit={submit}>
+        {current && <p>Mã job {jobDisplayId(current)}</p>}
+        <label>Tên dự án <input name="name" defaultValue={current?.name} required maxLength={120} /></label>
+        <label>Client <select value={newClient ? "__new_client" : client} onChange={(event) => {
+          const adding = event.target.value === "__new_client";
+          setNewClient(adding);
+          if (!adding) setClient(event.target.value);
+        }}>
+          <option value="">Chọn client</option>{clients.map((name) => <option key={name}>{name}</option>)}
+          <option value="__new_client">Thêm tên client…</option>
+        </select></label>
+        {newClient && <label>Tên client mới <input name="newClient" maxLength={120} required /></label>}
+        <div className="ms-work-two">
+          <label>Ngày brief <input type="date" name="receivedDate" defaultValue={current ? current.receivedDate ?? current.createdDate ?? "" : employmentDate()} /></label>
+          <label>Ngày reward <input type="date" name="rewardDate" defaultValue={finance?.rewardDate ?? ""} /></label>
+        </div>
+        <label>Trạng thái <select name="phase" defaultValue={current?.phase ?? (current ? current.status === "archived" ? "canceled" : "in_progress" : "contact")}>
+          {current?.phase === "awaiting_reward" && <option value="awaiting_reward">{jobPhases.awaiting_reward}</option>}
+          {Object.entries(phases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label>Tổng giá trị hợp đồng (VND, đã gồm VAT) <MoneyInput name="contract" amount={finance?.contractVnd ?? 0} required /></label>
+        {current && outsourceTotals?.has(current.id)
+          ? <p>Tổng outsource theo hợp đồng {money(outsourceTotals.get(current.id) ?? 0)}</p>
+          : <label>Tổng outsource (VND) <MoneyInput name="outsource" amount={finance?.outsourceVnd ?? 0} required /></label>}
+        <FinanceNotesInput notes={finance?.notes} />
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <div className="hr-create-actions">
+          <button type="button" className="ghost-btn" disabled={busy} onClick={() => dialog.current?.close()}>Hủy</button>
+          <button type="submit" className="primary-btn" disabled={busy}>{busy ? "Đang lưu…" : "Lưu dự án"}</button>
+        </div>
+      </form>
+    </dialog>}
+  </section>;
+}

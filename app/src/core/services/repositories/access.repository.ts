@@ -1,0 +1,39 @@
+import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
+import { db } from "../../../firebase/config";
+import { ceoEmail, type AccessStatus, type AccessTeam, type UserRole } from "../../types/auth";
+
+export interface AccessProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  accessStatus?: AccessStatus;
+  accessTeam?: AccessTeam | null;
+}
+
+export function subscribeAccess(onData: (rows: AccessProfile[]) => void, onError: () => void) {
+  return onSnapshot(collection(db, "users"), (snapshot) => {
+    onData(snapshot.docs.map((item) => ({ ...item.data(), uid: item.id }) as AccessProfile)
+      .filter((item) => item.email?.toLowerCase() !== ceoEmail)
+      .sort((a, b) => (a.email ?? "").localeCompare(b.email ?? "")));
+  }, onError);
+}
+
+export function subscribePendingAccess(onCount: (count: number) => void, onError: () => void) {
+  return onSnapshot(query(collection(db, "users"), where("accessStatus", "==", "pending")),
+    (snapshot) => onCount(snapshot.size), onError);
+}
+
+export async function decideAccess(profile: AccessProfile, team: AccessTeam | null) {
+  const ref = doc(db, "users", profile.uid);
+  await runTransaction(db, async (transaction) => {
+    const data = (await transaction.get(ref)).data();
+    if (!data || data.accessStatus !== profile.accessStatus || data.accessTeam !== profile.accessTeam || data.role !== profile.role) {
+      throw new Error("Tài khoản đã thay đổi. Kiểm tra lại trước khi lưu.");
+    }
+    transaction.update(ref, {
+      role: "staff", accessStatus: team ? "approved" : "rejected", accessTeam: team,
+      isActive: team !== null, updatedAt: serverTimestamp()
+    });
+  });
+}

@@ -1,4 +1,9 @@
-import type { LeaveRequestRecord } from "../types/domain";
+import type { LeaveRequestRecord, LeaveType } from "../types/domain";
+
+export const leaveTypes: Record<LeaveType, string> = { annual: "Phép năm", sick: "Nghỉ ốm", unpaid: "Nghỉ không lương" };
+export const leaveStatuses: Record<LeaveRequestRecord["status"], string> = {
+  pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối"
+};
 
 export const overtimeStatuses = {
   pending: "Chờ duyệt",

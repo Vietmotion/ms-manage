@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord, LeaveType } from "../../core/types/domain";
 import { employmentDate, employeePay, employmentStatusLabels } from "../../core/utils/employee-pay";
-import { annualLeaveAllowance, annualLeaveSummary, durationLabel, overtimeAdjustments, overtimeStatuses, requiredWorkMinutes, type DailyWorkTotal } from "../../core/utils/employee-work";
+import { annualLeaveAllowance, annualLeaveSummary, durationLabel, leaveStatuses, leaveTypes, overtimeAdjustments, overtimeStatuses, requiredWorkMinutes, type DailyWorkTotal } from "../../core/utils/employee-work";
 import { createLeaveRequest, subscribeMyEmployee, subscribeMyLeaveRequests } from "../../core/services/repositories/hr.repository";
 import {
   respondToOvertime, saveWorkLog, submitOvertime, subscribeDailyWorkTotals, subscribeOvertime, subscribeWorkLogs,
@@ -10,9 +10,6 @@ import {
 } from "../../core/services/repositories/employee-work.repository";
 
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
-
-const leaveTypes: Record<LeaveType, string> = { annual: "Phép năm", sick: "Nghỉ ốm", unpaid: "Nghỉ không lương" };
-const leaveStatuses = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
 
 export function MyWorkPage() {
   const { user } = useAuth();

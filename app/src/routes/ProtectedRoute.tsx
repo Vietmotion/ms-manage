@@ -17,7 +17,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
     return <div className="center-screen">Loading session...</div>;
   }
 
-  if (!user) {
+  if (!user || user.accessStatus !== "approved") {
     return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
   }
 

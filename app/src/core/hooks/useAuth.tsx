@@ -8,8 +8,9 @@ import {
 import {
   doc,
   getDoc,
+  onSnapshot,
   serverTimestamp,
-  setDoc
+  runTransaction
 } from "firebase/firestore";
 import {
   createContext,
@@ -20,7 +21,7 @@ import {
   type ReactNode
 } from "react";
 import { auth, db, firebaseSetup, googleProvider } from "../../firebase/config";
-import type { AppUser, UserRole } from "../types/auth";
+import type { AccessStatus, AccessTeam, AppUser, UserRole } from "../types/auth";
 
 interface AuthContextValue {
   user: AppUser | null;
@@ -38,11 +39,12 @@ function buildBaseUser(firebaseUser: User): AppUser {
     displayName: firebaseUser.displayName ?? "Unknown User",
     email: firebaseUser.email ?? "",
     photoURL: firebaseUser.photoURL,
-    role: "staff"
+    role: "staff",
+    accessStatus: "pending"
   };
 }
 
-async function ensureUserProfile(firebaseUser: User): Promise<AppUser> {
+async function ensureUserProfile(firebaseUser: User) {
   if (!db) {
     throw new Error("Firebase Firestore is not configured.");
   }
@@ -50,24 +52,16 @@ async function ensureUserProfile(firebaseUser: User): Promise<AppUser> {
   const userRef = doc(db, "users", firebaseUser.uid);
   const userSnap = await getDoc(userRef);
 
-  const baseUser = buildBaseUser(firebaseUser);
-
   if (!userSnap.exists()) {
-    await setDoc(userRef, {
-      ...baseUser,
-      isActive: true,
-      team: null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+    await runTransaction(db, async (transaction) => {
+      if ((await transaction.get(userRef)).exists()) return;
+      transaction.set(userRef, {
+        ...buildBaseUser(firebaseUser), isActive: false, team: null,
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      });
     });
-    return baseUser;
   }
-
-  const data = userSnap.data();
-  return {
-    ...baseUser,
-    role: (data.role as UserRole) ?? "staff"
-  };
+  return userRef;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -82,29 +76,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    let generation = 0;
+    let stopProfile: (() => void) | undefined;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: User | null) => {
+      const session = ++generation;
+      stopProfile?.();
+      setUser(null);
+      setLoading(Boolean(firebaseUser));
+      setAuthError(null);
+      if (!firebaseUser) return;
       try {
-        if (!firebaseUser) {
-          setUser(null);
-          setAuthError(null);
+        const ref = await ensureUserProfile(firebaseUser);
+        if (session !== generation) return;
+        stopProfile = onSnapshot(ref, (snapshot) => {
+          const data = snapshot.data();
+          setUser({
+            ...buildBaseUser(firebaseUser),
+            role: (data?.role as UserRole | undefined) ?? "staff",
+            accessStatus: data ? (data.accessStatus as AccessStatus | undefined) ?? "approved" : "pending",
+            accessTeam: data?.accessTeam as AccessTeam | undefined
+          });
           setLoading(false);
-          return;
-        }
-
-        const profile = await ensureUserProfile(firebaseUser);
-        setUser(profile);
-        setAuthError(null);
+        }, () => {
+          setUser(buildBaseUser(firebaseUser));
+          setAuthError("Không tải được trạng thái tài khoản. Hãy đăng xuất và thử lại.");
+          setLoading(false);
+        });
       } catch (error) {
+        if (session !== generation) return;
         console.error("Auth bootstrap failed", error);
-        setUser(firebaseUser ? buildBaseUser(firebaseUser) : null);
+        setUser(buildBaseUser(firebaseUser));
         const message = error instanceof Error ? error.message : "Could not load user profile from Firestore.";
         setAuthError(message);
-      } finally {
         setLoading(false);
       }
     });
 
-    return unsubscribe;
+    return () => { generation += 1; unsubscribe(); stopProfile?.(); };
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {

@@ -4,7 +4,7 @@ import { useAuth } from "../../core/hooks/useAuth";
 import { firebaseSetup } from "../../firebase/config";
 
 export function SignInPage() {
-  const { user, loading, signInWithGoogle, authError: profileSyncError } = useAuth();
+  const { user, loading, signInWithGoogle, logout, authError: profileSyncError } = useAuth();
   const location = useLocation();
   const [signInError, setSignInError] = useState<string | null>(null);
   const firebaseProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
@@ -64,6 +64,14 @@ export function SignInPage() {
 
   if (loading) {
     return <div className="center-screen">Checking session...</div>;
+  }
+
+  if (user && user.accessStatus !== "approved") {
+    return <div className="auth-wrapper"><div className="auth-card">
+      <h1>{profileSyncError ? "Không kiểm tra được quyền" : user.accessStatus === "rejected" ? "Yêu cầu đã bị từ chối" : "Đang chờ CEO duyệt"}</h1>
+      <p>{profileSyncError ?? (user.accessStatus === "pending" ? "Yêu cầu đăng nhập đã được gửi đến CEO." : user.email)}</p>
+      <button type="button" className="ghost-btn" onClick={() => void logout()}>Đăng xuất</button>
+    </div></div>;
   }
 
   if (user) {

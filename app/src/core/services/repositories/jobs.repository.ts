@@ -2,6 +2,8 @@ import { collection, doc, getDocFromServer, onSnapshot, runTransaction, serverTi
 import { db } from "../../../firebase/config";
 
 import { nameCodeInitials } from "../../utils/employee-code";
+import type { FinanceProjectInput } from "./finance.repository";
+import { employmentDate } from "../../utils/employee-pay";
 
 export const jobCeoEmail = "vietle@mightystone.vn";
 
@@ -14,6 +16,7 @@ export function jobDisplayId(job: Pick<JobRecord, "id" | "code"> | string): stri
 export const jobPhases = {
   contact: "Liên hệ",
   awaiting_reward: "Đợi reward",
+  rewarded: "Reward",
   in_progress: "Đang thực hiện",
   acceptance: "Đang nghiệm thu",
   completed: "Xong",
@@ -29,6 +32,7 @@ export interface JobRecord {
   nameKey: string;
   receivedDate?: string | null;
   customer?: string;
+  createdDate?: string;
   phase?: JobPhase;
   status: "active" | "archived";
 }
@@ -42,8 +46,9 @@ function jobName(raw: string) {
 
 export function subscribeJobs(onData: (jobs: JobRecord[]) => void, onError: (error: unknown) => void) {
   return onSnapshot(collection(db, "jobs"), (snapshot) => onData(snapshot.docs.map((record) => {
-    const { name, nameKey, status, code, receivedDate, customer, phase } = record.data();
-    return { id: record.id, name, nameKey, status, code, receivedDate, customer, phase } as JobRecord;
+    const { name, nameKey, status, code, receivedDate, customer, phase, createdAt } = record.data();
+    const createdDate = typeof createdAt?.toDate === "function" ? employmentDate(createdAt.toDate()) : undefined;
+    return { id: record.id, name, nameKey, status, code, receivedDate, customer, phase, createdDate } as JobRecord;
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"))), onError);
 }
 
@@ -94,7 +99,7 @@ interface JobInput {
   phase: JobPhase;
 }
 
-export async function saveJob(input: JobInput, uid: string, current?: JobRecord) {
+export async function saveJob(input: JobInput, uid: string, current?: JobRecord, finance?: FinanceProjectInput) {
   const fields = jobName(input.name);
   const customer = input.customer.trim();
   const receivedDate = input.receivedDate || null;
@@ -110,9 +115,13 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord)
   const id = current?.id ?? "JB-" + doc(collection(db, "jobs")).id.slice(0, 8);
   const jobRef = doc(db, "jobs", id);
   const nameRef = doc(db, "jobNames", fields.nameKey);
+  const financeRef = doc(db, "financeProjects", id);
 
   await updateJobWithCode(async (transaction, observeCounter) => {
     const [job, name] = await Promise.all([transaction.get(jobRef), transaction.get(nameRef)]);
+    if (finance && ((await transaction.get(financeRef)).data()?.revision ?? 0) !== finance.revision) {
+      throw new Error("Thông tin hợp đồng đã thay đổi. Mở lại để chỉnh sửa.");
+    }
     if (job.exists() !== Boolean(current) || (current && (job.data()?.name !== current.name ||
         job.data()?.status !== current.status || job.data()?.nameKey !== current.nameKey ||
         job.data()?.phase !== current.phase || job.data()?.receivedDate !== current.receivedDate ||
@@ -133,6 +142,7 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord)
         ...common, code: reserved.code, codeNumber: reserved.sequence, createdBy: uid, createdAt: serverTimestamp()
       });
     }
+    if (finance) transaction.set(financeRef, { ...finance, revision: finance.revision + 1, updatedAt: serverTimestamp() });
   });
 }
 

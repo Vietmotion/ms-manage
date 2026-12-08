@@ -1,3 +1,4 @@
+import { MoneyInput } from "../../core/components/MoneyInput";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { EmployeeRecord, EmploymentStatus, LeaveRequestRecord } from "../../core/types/domain";
 import {
@@ -165,6 +166,7 @@ interface Props {
   leaves: LeaveRequestRecord[];
   leaveReady: boolean;
   canEdit: boolean;
+  canViewPay: boolean;
   canLink: boolean;
   uid: string;
   loading: boolean;
@@ -173,7 +175,7 @@ interface Props {
   addNotice: string | null;
 }
 
-export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canLink, uid, loading, onDelete, onAdd, addNotice }: Props) {
+export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canViewPay, canLink, uid, loading, onDelete, onAdd, addNotice }: Props) {
   const [compensation, setCompensation] = useState<Record<string, EmployeeCompensation>>({});
   const [salaryReady, setSalaryReady] = useState(false);
   const [search, setSearch] = useState("");
@@ -189,7 +191,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canViewPay) return;
     return subscribeEmployeeCompensation((records) => {
       setCompensation(records);
       setSalaryReady(true);
@@ -197,7 +199,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
       setSalaryReady(false);
       setError("Could not load employee salaries.");
     });
-  }, [canEdit, uid]);
+  }, [canViewPay, uid]);
 
   useEffect(() => {
     const clock = window.setInterval(() => setCurrentDate(employmentDate()), 60_000);
@@ -214,9 +216,9 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
     return (!status || payByEmployee[row.id].status === status) &&
       [row.employeeCode, ...(row.employeeCodeAliases ?? []), row.fullName, row.email, row.jobTitle, matchEmployeeJobTitle(row.jobTitle)].some((value) => value.toLowerCase().includes(keyword));
   }).sort((a, b) => {
-    if (sort === "salary" && canEdit) return (payByEmployee[b.id].netSalaryVnd ?? -1) - (payByEmployee[a.id].netSalaryVnd ?? -1);
+    if (sort === "salary" && canViewPay) return (payByEmployee[b.id].netSalaryVnd ?? -1) - (payByEmployee[a.id].netSalaryVnd ?? -1);
     if (sort === "tenure") return (a.startDate ?? "\uffff").localeCompare(b.startDate ?? "\uffff");
-    if (sort === "leave" && canEdit && leaveReady) return (days.get(b.id)?.size ?? 0) - (days.get(a.id)?.size ?? 0);
+    if (sort === "leave" && canViewPay && leaveReady) return (days.get(b.id)?.size ?? 0) - (days.get(a.id)?.size ?? 0);
     return a.fullName.localeCompare(b.fullName, "vi");
   });
 
@@ -430,12 +432,12 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
           <option value="">Tất cả</option>
           {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        {canEdit && <label>Tháng báo cáo nghỉ <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>}
+        {canViewPay && <label>Tháng báo cáo nghỉ <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>}
         <label>Sắp xếp <select value={sort} onChange={(event) => setSort(event.target.value)}>
           <option value="name">Họ tên A–Z</option>
-          {canEdit && <option value="salary">Lương áp dụng cao trước</option>}
+          {canViewPay && <option value="salary">Lương áp dụng cao trước</option>}
           <option value="tenure">Ngày vào làm sớm trước</option>
-          {canEdit && leaveReady && <option value="leave">Nghỉ nhiều ngày trước</option>}
+          {canViewPay && leaveReady && <option value="leave">Nghỉ nhiều ngày trước</option>}
         </select></label>
       </div>
       <div className="hr-table-shell hr-scroll" role="region" aria-label="Bảng danh sách nhân sự" tabIndex={0}>
@@ -447,12 +449,12 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
             <th scope="col">Trạng thái</th>
             <th scope="col">Ngày vào làm</th>
             <th scope="col">Thâm niên</th>
-            {canEdit && <th scope="col" className="hr-number">Net chính thức</th>}
-            {canEdit && <th scope="col" className="hr-number">Net áp dụng</th>}
-            {canEdit && <th scope="col" className="hr-number">Ngày nghỉ đã duyệt</th>}
+            {canViewPay && <th scope="col" className="hr-number">Net chính thức</th>}
+            {canViewPay && <th scope="col" className="hr-number">Net áp dụng</th>}
+            {canViewPay && <th scope="col" className="hr-number">Ngày nghỉ đã duyệt</th>}
           </tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td className="hr-empty" colSpan={canEdit ? 9 : 6}>
+            {rows.length === 0 && <tr><td className="hr-empty" colSpan={canViewPay ? 9 : 6}>
               {loading ? "Đang tải danh sách…" : employees.length ? "Không có nhân viên phù hợp với bộ lọc." : "Chưa có hồ sơ nhân viên."}
             </td></tr>}
             {rows.map((row) => (
@@ -466,9 +468,9 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
                 <td><span className={`hr-status hr-status-${payByEmployee[row.id].status}`}>{employmentStatusLabels[payByEmployee[row.id].status]}</span></td>
                 <td>{dateLabel(row.startDate)}</td>
                 <td>{payByEmployee[row.id].status !== "resigned" ? tenure(row.startDate, currentDate) : "—"}</td>
-                {canEdit && <td className="hr-number">{salaryReady ? payLabel(compensation[row.id]?.monthlySalaryVnd) : "—"}</td>}
-                {canEdit && <td className="hr-number">{salaryReady ? payLabel(payByEmployee[row.id].netSalaryVnd) : "—"}</td>}
-                {canEdit && <td className="hr-number">{month && leaveReady ? days.get(row.id)?.size ?? 0 : "—"}</td>}
+                {canViewPay && <td className="hr-number">{salaryReady ? payLabel(compensation[row.id]?.monthlySalaryVnd) : "—"}</td>}
+                {canViewPay && <td className="hr-number">{salaryReady ? payLabel(payByEmployee[row.id].netSalaryVnd) : "—"}</td>}
+                {canViewPay && <td className="hr-number">{month && leaveReady ? days.get(row.id)?.size ?? 0 : "—"}</td>}
               </tr>
             ))}
           </tbody>
@@ -476,10 +478,10 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
       </div>
       <div className="hr-table-footer muted">
         <span>{rows.length} / {employees.length} nhân viên</span>
-        {canEdit && <span>Ngày nghỉ tính theo ngày lịch trong các đơn đã duyệt.</span>}
+        {canViewPay && <span>Ngày nghỉ tính theo ngày lịch trong các đơn đã duyệt.</span>}
       </div>
       {selected && <EmployeeProfile key={selected.id} employee={selected} compensation={compensation[selected.id]}
-        canViewCompensation={canEdit && salaryReady} daysOff={canEdit && month && leaveReady ? days.get(selected.id)?.size ?? 0 : undefined}
+        canViewCompensation={canViewPay && salaryReady} daysOff={canViewPay && month && leaveReady ? days.get(selected.id)?.size ?? 0 : undefined}
         currentDate={currentDate}
         onClose={closeProfile}
         action={!edited && canEdit && <button type="button" className="primary-btn" disabled={busy || !salaryReady} onClick={() => {
@@ -508,13 +510,14 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canL
               {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select></label>
             <label>Ngày bắt đầu thử việc <input name="probationDate" type="date" defaultValue={edited.profile.probationStartDate || edited.compensation?.officialProfile?.probationDate || ""} /></label>
-            <label>Lương net chính thức (VND) <input name="salary" inputMode="numeric" defaultValue={edited.salary ?? ""} /></label>
+            <label>Lương net chính thức (VND) <MoneyInput name="salary" amount={edited.salary} /></label>
             {edited.compensation?.officialProfile && <details>
               <summary>Thông tin hồ sơ và hợp đồng</summary>
               <div className="form-grid">{officialKeys.filter((key) => key !== "probationDate").map((key) => (
                 <label key={key}>{officialLabels[key]}
                   {["remarks", "notes", "overtimeNote"].includes(key)
                     ? <textarea name={key} defaultValue={edited.compensation?.officialProfile?.[key] ?? ""} />
+                    : officialMoney.has(key) ? <MoneyInput name={key} amount={edited.compensation?.officialProfile?.[key] as number | undefined} />
                     : <input name={key} type={officialDates.has(key) ? "date" : key === "sourcePeriod" ? "month" : "text"}
                         defaultValue={edited.compensation?.officialProfile?.[key] ?? ""} />}
                 </label>

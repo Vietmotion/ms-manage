@@ -22,12 +22,12 @@ export function JobsPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const isCeo = user?.role === "admin" && user.email.toLowerCase() === jobCeoEmail;
-  const canManage = isCeo || account;
+  const canManage = isCeo || user?.accessTeam === "account" || (!user?.accessTeam && account);
 
   useEffect(() => subscribeJobs(setJobs, () => setError("Không tải được danh mục job.")), []);
   useEffect(() => {
     setAccount(false);
-    if (!user || isCeo) return;
+    if (!user || isCeo || user.accessTeam) return;
     return subscribeMyEmployee(user.uid, (profiles) => {
       const title = profiles[0]?.jobTitle?.trim().toLowerCase() ?? "";
       setAccount(profiles.length === 1 && /^(?:(?:junior|senior) )?account(?: executive)?$/.test(title));

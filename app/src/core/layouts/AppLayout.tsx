@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { subscribePendingAccess } from "../services/repositories/access.repository";
+import { canReadFinance, canReadHr, isCeo } from "../types/auth";
 
 const navItems = [
   { to: "/projects", label: "Mighty-Mainboard" },
   { to: "/todos", label: "Mighty-Tasks" },
   { to: "/my-tasks", label: "My Task" },
   { to: "/my-work", label: "Dashboard của tôi" },
-  { to: "/hr", label: "HR", roles: ["admin", "hr", "manager"] },
+  { to: "/hr", label: "HR", canView: canReadHr },
+  { to: "/finance", label: "Finance", canView: canReadFinance },
 ];
 
 type ThemeMode = "light" | "dark";
@@ -72,6 +75,12 @@ function resolveAvatarUrl(photoURL: string | null | undefined, email: string | u
 
 export function AppLayout() {
   const { user, logout } = useAuth();
+  const ceo = isCeo(user);
+  const [pendingAccess, setPendingAccess] = useState(0);
+  useEffect(() => {
+    if (!ceo) return;
+    return subscribePendingAccess(setPendingAccess, () => setPendingAccess(0));
+  }, [ceo]);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => readStoredSettings());
   const [isProfileAvatarBroken, setIsProfileAvatarBroken] = useState(false);
@@ -116,7 +125,7 @@ export function AppLayout() {
         </Link>
         <p className="role-badge">Role: {user?.role}</p>
         <nav className="main-nav">
-          {navItems.filter((item) => !item.roles || (user && item.roles.includes(user.role))).map((item) => (
+          {navItems.filter((item) => !item.canView || item.canView(user)).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -146,6 +155,9 @@ export function AppLayout() {
         <header className="topbar">
           <h1>Mighty Stone Main App</h1>
           <div className="topbar-actions">
+            {ceo && pendingAccess > 0 && <Link to="/my-work/access" className="ghost-btn">
+              <span aria-live="polite">{pendingAccess} đăng nhập chờ duyệt</span>
+            </Link>}
             <div className="profile-mini">
               <div className="profile-mini-text">
                 <span>{user?.displayName}</span>

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord } from "../../core/types/domain";
 import {
   createEmployee,
   deleteEmployee,
   subscribeEmployees,
-  subscribeLeaveRequests,
-  updateLeaveRequestStatus
+  subscribeLeaveRequests
 } from "../../core/services/repositories/hr.repository";
 
 import { EmployeeDirectory } from "./EmployeeDirectory";
@@ -29,18 +29,9 @@ export function HRPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [createNotice, setCreateNotice] = useState<string | null>(null);
 
-  const [leaveFilter, setLeaveFilter] = useState<"all" | LeaveRequestRecord["status"]>("all");
-
   const canCreateEmployee = useMemo(() => {
     return user?.role === "admin" || user?.role === "hr";
   }, [user?.role]);
-
-  const filteredLeaves = useMemo(() => {
-    if (leaveFilter === "all") {
-      return leaveRequests;
-    }
-    return leaveRequests.filter((request) => request.status === leaveFilter);
-  }, [leaveFilter, leaveRequests]);
 
   useEffect(() => {
     if (!user) {
@@ -49,7 +40,7 @@ export function HRPage() {
 
     const unsubscribe = subscribeEmployees(
       user.uid,
-      user.role,
+      hrQueryRole(user),
       (records) => {
         setEmployees(records);
         setLoading(false);
@@ -71,7 +62,7 @@ export function HRPage() {
 
     const unsubscribe = subscribeLeaveRequests(
       user.uid,
-      user.role,
+      hrQueryRole(user),
       employees,
       (records) => {
         setLeaveRequests(records);
@@ -134,21 +125,9 @@ export function HRPage() {
     }
   }
 
-  async function onChangeLeaveStatus(id: string, status: LeaveRequestRecord["status"]) {
-    if (!user) {
-      return;
-    }
-    try {
-      await updateLeaveRequestStatus(id, status, user.uid);
-    } catch (err) {
-      console.error(err);
-      setError("Failed to update leave request status.");
-    }
-  }
-
   return (
     <div className="stack-gap hr-page">
-      <EmployeeDirectory key={user?.uid} uid={user?.uid ?? ""} canEdit={canCreateEmployee} canLink={user?.role === "admin"}
+      <EmployeeDirectory key={user?.uid} uid={user?.uid ?? ""} canEdit={canCreateEmployee} canViewPay={canCreateEmployee || user?.accessTeam === "admin"} canLink={user?.role === "admin"}
         employees={employees} leaves={leaveRequests} leaveReady={leaveReady} loading={loading} onDelete={onDeleteEmployee} onAdd={openCreateEmployee} addNotice={createNotice} />
       {error && <p className="error-text" role="alert">{error}</p>}
 
@@ -183,58 +162,6 @@ export function HRPage() {
         </dialog>
       )}
 
-      <div className="panel">
-        <h3>Đơn xin nghỉ ({leaveRequests.length})</h3>
-        <select
-          value={leaveFilter}
-          onChange={(event) =>
-            setLeaveFilter(event.target.value as "all" | LeaveRequestRecord["status"])
-          }
-        >
-          <option value="all">All statuses</option>
-          <option value="pending">pending</option>
-          <option value="approved">approved</option>
-          <option value="rejected">rejected</option>
-        </select>
-        <div className="list-grid">
-          {filteredLeaves.map((request) => (
-            <article key={request.id} className="list-item">
-              <h4>{employees.find((employee) => employee.id === request.employeeId)?.fullName ?? "Hồ sơ nhân sự"} · {request.leaveType}</h4>
-              <p>{request.reason}</p>
-              <p className="muted">
-                {request.status} | {request.startDate.slice(0, 10)} to {request.endDate.slice(0, 10)}
-              </p>
-              {request.status === "pending" && user && (user.role === "admin" || user.role === "hr" || user.role === "manager") ? (
-                <div className="inline-actions">
-                  <button
-                    type="button"
-                    className="primary-btn"
-                    onClick={() => void onChangeLeaveStatus(request.id, "approved")}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => void onChangeLeaveStatus(request.id, "rejected")}
-                  >
-                    Reject
-                  </button>
-                </div>
-              ) : null}
-            </article>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
-
-
-
-
-
-
-
-
-

@@ -10,8 +10,26 @@ import { MainboardPage } from "../modules/mainboard/MainboardPage";
 import { WorkWorkspace } from "../modules/hr/WorkWorkspace";
 import { MyWorkPage } from "../modules/hr/MyWorkPage";
 import { OvertimePage } from "../modules/hr/OvertimePage";
+import { LeaveReviewPage } from "../modules/hr/LeaveReviewPage";
 
 import { JobsPage } from "../modules/jobs/JobsPage";
+import { FinancePage, FinanceWorkspace } from "../modules/finance/FinancePage";
+import { OutsourcingPage } from "../modules/finance/OutsourcingPage";
+import { ExpensesPage } from "../modules/finance/ExpensesPage";
+import { FinanceReportPage } from "../modules/finance/FinanceReportPage";
+import { LoginManagementPage } from "../modules/hr/LoginManagementPage";
+import { useAuth } from "../core/hooks/useAuth";
+import { canReadFullFinance } from "../core/types/auth";
+
+function FinanceIndex() {
+  const { user } = useAuth();
+  return canReadFullFinance(user) ? <FinanceReportPage /> : <Navigate to="/finance/projects" replace />;
+}
+
+function FinanceExpenses() {
+  const { user } = useAuth();
+  return canReadFullFinance(user) ? <ExpensesPage /> : <Navigate to="/forbidden" replace />;
+}
 
 function ForbiddenPage() {
   return (
@@ -41,21 +59,27 @@ export function AppRoutes() {
         <Route path="/projects" element={<MainboardPage />} />
         <Route path="/todos" element={<TodosPage scope="all" />} />
         <Route path="/my-tasks" element={<TodosPage scope="mine" />} />
+        <Route path="/finance" element={<FinanceWorkspace />}>
+          <Route index element={<FinanceIndex />} />
+          <Route path="projects" element={<FinancePage />} />
+          <Route path="outsourcing" element={<OutsourcingPage />} />
+          <Route path="expenses" element={<FinanceExpenses />} />
+        </Route>
         <Route path="/my-work" element={<WorkWorkspace />}>
           <Route index element={<MyWorkPage />} />
           <Route path="jobs" element={<JobsPage />} />
+          <Route path="access" element={<LoginManagementPage />} />
         </Route>
         <Route path="/jobs" element={<Navigate to="/my-work/jobs" replace />} />
         <Route
           path="/hr"
           element={
-            <ProtectedRoute allowedRoles={["admin", "hr", "manager"]}>
-              <HRWorkspace />
-            </ProtectedRoute>
+            <HRWorkspace />
           }
         >
           <Route index element={<HRPage />} />
-          <Route path="overtime" element={<ProtectedRoute allowedRoles={["admin"]}><OvertimePage /></ProtectedRoute>} />
+          <Route path="leave" element={<LeaveReviewPage />} />
+          <Route path="overtime" element={<OvertimePage />} />
         </Route>
       </Route>
 

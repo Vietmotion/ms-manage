@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Navigate } from "react-router-dom";
+import { hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord } from "../../core/types/domain";
 import { durationLabel, overtimeAdjustments, overtimePercentage, overtimeStatuses, type DailyWorkTotal, type OvertimeStatus } from "../../core/utils/employee-work";
@@ -12,6 +14,7 @@ import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services
 
 export function OvertimePage() {
   const { user } = useAuth();
+  const canRead = user?.role === "admin" || user?.accessTeam === "admin";
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [totals, setTotals] = useState<DailyWorkTotal[]>([]);
@@ -28,8 +31,8 @@ export function OvertimePage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!user || user.role !== "admin") return;
-    const stopEmployees = subscribeEmployees(user.uid, user.role, setEmployees, () => setError("Không tải được danh sách nhân sự."));
+    if (!user || !canRead) return;
+    const stopEmployees = subscribeEmployees(user.uid, hrQueryRole(user), setEmployees, () => setError("Không tải được danh sách nhân sự."));
     const stopRequests = subscribeOvertime(null, (records) => { setRequests(records); setLoading(false); }, () => {
       setError("Không tải được yêu cầu OT.");
       setReportError("Không tải được yêu cầu OT để lập báo cáo.");
@@ -41,11 +44,11 @@ export function OvertimePage() {
     });
     const stopCompensation = subscribeEmployeeCompensation(setCompensation, () => setReportError("Không tải được lương giờ của nhân sự."));
     return () => { stopEmployees(); stopRequests(); stopJobs(); stopTotals(); stopCompensation(); };
-  }, [user]);
+  }, [user, canRead]);
 
   async function review(event: FormEvent<HTMLFormElement>, request: OvertimeRequest) {
     event.preventDefault();
-    if (!user || submitting) return;
+    if (user?.role !== "admin" || submitting) return;
     const form = event.currentTarget;
     const data = new FormData(form, (event.nativeEvent as SubmitEvent).submitter);
     const decision = data.get("decision");
@@ -69,6 +72,7 @@ export function OvertimePage() {
     (!employeeFilter || (request.employeeId === employeeFilter && request.date.startsWith(month + "-"))));
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const profiles = new Map(employees.map((employee) => [employee.id, employee]));
+  if (!canRead) return <Navigate to="/forbidden" replace />;
   return <section className="panel stack-gap hr-page">
     <section className="stack-gap" aria-labelledby="ot-final-title">
       <header className="ms-work-heading">
@@ -120,7 +124,7 @@ export function OvertimePage() {
             <p><strong>Nội dung OT</strong> · {request.reason || "—"}</p>
             {request.reviewNote && <p><strong>Phản hồi gần nhất</strong> · {request.reviewNote}</p>}
             {request.response && <p><strong>Giải trình của nhân sự</strong> · {request.response}</p>}
-            {request.status === "pending" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
+            {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
               <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
               <div className="inline-actions">
                 <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt OT</button>

@@ -217,7 +217,11 @@ a {
 
 .ghost-btn {
   background: rgba(154, 203, 255, 0.18);
-  color: #e8f2ff;
+  color: var(--text-primary);
+}
+
+.sidebar .ghost-btn {
+  color: var(--sidebar-text);
 }
 
 .sidebar-bottom-actions {
@@ -383,11 +387,16 @@ a {
   gap: 10px;
 }
 
+.list-item,
+.ms-leave-summary > div {
+  border: 1px solid var(--surface-border);
+  background: var(--table-row-hover);
+  color: var(--text-primary);
+}
+
 .list-item {
-  border: 1px solid #dfe8f4;
   border-radius: 6px;
   padding: 12px;
-  background: #fbfdff;
 }
 
 .list-item h4 {
@@ -540,6 +549,7 @@ a {
 
 .timeline-board {
   --timeline-day-width: 74px;
+  --timeline-grid-line: color-mix(in srgb, var(--field-border) 75%, transparent);
   border: 1px solid color-mix(in srgb, var(--table-border) 90%, var(--surface-border));
   border-radius: 8px;
   overflow: hidden;
@@ -620,6 +630,7 @@ a {
 }
 
 .timeline-grid-shell {
+  --timeline-grid-width: calc(var(--timeline-days) * var(--timeline-day-width));
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
   min-height: 620px;
@@ -670,8 +681,7 @@ a {
 
 .timeline-days-header,
 .timeline-row-columns {
-  width: calc(var(--timeline-days) * var(--timeline-day-width));
-  min-width: calc(var(--timeline-days) * var(--timeline-day-width));
+  width: var(--timeline-grid-width);
   display: grid;
   grid-template-columns: repeat(var(--timeline-days), var(--timeline-day-width));
 }
@@ -690,21 +700,9 @@ a {
   background: color-mix(in srgb, var(--surface-1) 92%, white);
 }
 
-.timeline-days-header::before,
-.timeline-row-track::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0,
-    transparent calc(var(--timeline-day-width) - 1px),
-    color-mix(in srgb, var(--field-border) 95%, var(--surface-border)) calc(var(--timeline-day-width) - 1px),
-    color-mix(in srgb, var(--field-border) 95%, var(--surface-border)) var(--timeline-day-width)
-  );
-  background-size: var(--timeline-day-width) 100%;
-  z-index: 0;
+.timeline-day-head,
+.timeline-row-day {
+  border-inline-end: 1px solid var(--timeline-grid-line);
 }
 
 .timeline-day-head {
@@ -739,6 +737,7 @@ a {
 
 .timeline-rows-wrap {
   display: grid;
+  width: var(--timeline-grid-width);
 }
 
 .timeline-row-track {
@@ -753,7 +752,7 @@ a {
   left: 0;
   right: 0;
   top: 36px;
-  border-top: 1px solid color-mix(in srgb, var(--table-border) 78%, var(--surface-border));
+  border-top: 1px solid var(--table-border);
   pointer-events: none;
   z-index: 1;
 }
@@ -764,8 +763,6 @@ a {
   background: color-mix(in srgb, var(--surface-1) 94%, white);
 }
 
-.timeline-row-day:nth-child(7n),
-.timeline-row-day:nth-child(7n - 1),
 .timeline-row-day-weekend {
   background: color-mix(in srgb, var(--surface-2) 62%, #bcc9d8);
 }
@@ -784,11 +781,10 @@ a {
   top: 7px;
   z-index: 2;
   height: 26px;
-  border: 0;
   border-radius: 6px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-1) 96%, white) 0%, color-mix(in srgb, var(--accent-soft) 68%, var(--surface-1)) 100%);
+  background: color-mix(in srgb, var(--accent-500) 30%, var(--app-bg-end));
   color: var(--text-primary);
-  border: 1px solid color-mix(in srgb, var(--accent-500) 18%, var(--field-border));
+  border: 1px solid var(--accent-600);
   text-align: left;
   padding: 0 12px;
   font-size: 0.79rem;
@@ -2444,6 +2440,17 @@ a {
   background: var(--overlay-bg);
 }
 
+.finance-notes-input {
+  field-sizing: content;
+  min-block-size: 5.4rem;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+.finance-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
 
 .hr-job-title {
   --job-title-color: var(--text-muted);
@@ -2583,7 +2590,6 @@ a {
 }
 .ms-leave-summary > div {
   padding: 0.7rem;
-  border: 1px solid var(--table-border);
   border-radius: 8px;
 }
 .ms-leave-summary dt {
