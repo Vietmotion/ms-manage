@@ -1,3 +1,4 @@
+import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import type { FinanceEntry, FinanceProject } from "../../core/services/repositories/finance.repository";
@@ -92,6 +93,22 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
     }
   }
 
+  const columnVisibility = useColumnVisibility();
+  const columns = [
+    { id: "project", label: "Dự án" },
+    { id: "client", label: "Client" },
+    { id: "brief", label: "Ngày brief" },
+    { id: "reward", label: "Ngày reward" },
+    { id: "phase", label: "Trạng thái" },
+    { id: "contract", label: "Tổng giá trị hợp đồng" },
+    { id: "receipts", label: "Thực thu" },
+    { id: "outsource", label: "Outsource" },
+    { id: "due", label: "Còn phải thu" },
+    { id: "notes", label: "Notes" },
+    { id: "actions", label: "Thao tác" },
+  ].filter(({ id }) => id !== "actions" || canEdit);
+  const shown = (id: string) => columnVisibility.isVisible(id) && (id !== "actions" || canEdit);
+
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2>Dự án</h2>
       {canEdit && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
@@ -107,11 +124,13 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
         <option value="">Tất cả client</option>
         {clients.map((name) => <option key={name}>{name}</option>)}
       </select></label>
+      <ColumnPicker columns={columns.filter(({ id }) => id !== "project")} visibility={columnVisibility} />
     </div>
     {notice && <p role="status">{notice}</p>}
     <div className="hr-scroll"><table className="hr-table">
-      <thead><tr>{["Dự án", "Client", "Ngày brief", "Ngày reward", "Trạng thái", "Tổng giá trị hợp đồng", "Thực thu", "Outsource", "Còn phải thu", "Notes", "Thao tác"]
-        .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
+        <th key={id} scope="col">{label}</th>
+      ))}</tr></thead>
       <tbody>{visible.map((job) => {
         const project = projects.get(job.id);
         const receipts = entries.filter((entry) => entry.jobId === job.id && entry.kind === "receipt").slice().reverse();
@@ -120,11 +139,13 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
         const outsource = outsourceTotals?.get(job.id) ?? project?.outsourceVnd;
         const phase = projectPhase(job);
         return <tr key={job.id}>
-          <th scope="row">{job.name} <small>· {jobDisplayId(job)}</small></th><td>{job.customer || "—"}</td>
-          <td>{showDate(job.receivedDate ?? job.createdDate)}</td><td>{showDate(project?.rewardDate)}</td>
-          <td>{phases[phase] ?? jobPhases[phase]}</td>
-          <td>{total === null ? "—" : money(total)}</td>
-          <td>{receipts.length ? <details>
+          <th scope="row">{job.name} <small>· {jobDisplayId(job)}</small></th>
+          {shown("client") && <td>{job.customer || "—"}</td>}
+          {shown("brief") && <td>{showDate(job.receivedDate ?? job.createdDate)}</td>}
+          {shown("reward") && <td>{showDate(project?.rewardDate)}</td>}
+          {shown("phase") && <td>{phases[phase] ?? jobPhases[phase]}</td>}
+          {shown("contract") && <td>{total === null ? "—" : money(total)}</td>}
+          {shown("receipts") && <td>{receipts.length ? <details>
             <summary>{money(received)} · {receipts.length} đợt</summary>
             <ol>{receipts.map((entry) => <li key={entry.id}>
               <p>{showDate(entry.date)} · {money(entry.amount)}{entry.note && ` · ${entry.note}`}</p>
@@ -133,14 +154,14 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
                 <button type="button" className="ghost-btn" aria-label="Xoá khoản thu" onClick={() => onDeleteReceipt(entry)}>Xoá</button>
               </div>}
             </li>)}</ol>
-          </details> : money(0)}</td>
-          <td>{outsourceTotals && outsource !== undefined ? money(outsource) : "—"}</td>
-          <td>{total === null ? "—" : money(Math.max(total - received, 0))}</td>
-          <td><FinanceNotes notes={project?.notes} /></td>
-          <td>{canEdit && <div className="inline-actions">
+          </details> : money(0)}</td>}
+          {shown("outsource") && <td>{outsourceTotals && outsource !== undefined ? money(outsource) : "—"}</td>}
+          {shown("due") && <td>{total === null ? "—" : money(Math.max(total - received, 0))}</td>}
+          {shown("notes") && <td><FinanceNotes notes={project?.notes} /></td>}
+          {shown("actions") && <td><div className="inline-actions">
             <button type="button" className="ghost-btn" onClick={() => open(job)}>Sửa</button>
             <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>
-          </div>}</td>
+          </div></td>}
         </tr>;
       })}</tbody>
     </table></div>

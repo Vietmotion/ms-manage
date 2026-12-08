@@ -69,6 +69,7 @@ function mapEmployee(docSnap: QueryDocumentSnapshot<DocumentData>): EmployeeReco
     employeeCodeAliases: Array.isArray(data.employeeCodeAliases) ? data.employeeCodeAliases : [],
     fullName: data.fullName ?? "",
     email: data.email ?? "",
+    companyEmail: data.companyEmail ?? "",
     phone: data.phone ?? null,
     jobTitle: data.jobTitle ?? "",
     department: data.department ?? "",

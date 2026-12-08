@@ -1,3 +1,4 @@
+import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import { isCeo } from "../../core/types/auth";
@@ -91,6 +92,21 @@ export function OutsourcingPage() {
       [jobLabel(contract.jobId), contract.jobId, contract.supplier].some((value) => financeSearchText(value).includes(keyword));
   }) ?? [];
 
+  const columnVisibility = useColumnVisibility();
+  const columns = [
+    { id: "job", label: "Job" },
+    { id: "supplier", label: "Đơn vị outsource" },
+    { id: "signed", label: "Ngày ký hợp đồng" },
+    { id: "amount", label: "Số tiền outsource" },
+    { id: "payment1", label: "Đợt 1" },
+    { id: "payment2", label: "Đợt 2" },
+    { id: "payment3", label: "Đợt 3" },
+    { id: "due", label: "Còn phải trả" },
+    { id: "notes", label: "Notes" },
+    { id: "actions", label: "Thao tác" },
+  ].filter(({ id }) => id !== "actions" || canEdit);
+  const shown = (id: string) => columnVisibility.isVisible(id) && (id !== "actions" || canEdit);
+
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2>Outsourcing</h2>
       {canEdit && <button type="button" className="primary-btn" disabled={!jobs?.length || !contracts || busy}
@@ -109,26 +125,29 @@ export function OutsourcingPage() {
         <option value="partial">Đã thanh toán một phần</option>
         <option value="paid">Đã thanh toán đủ</option>
       </select></label>
+      <ColumnPicker columns={columns.filter(({ id }) => id !== "job")} visibility={columnVisibility} />
     </div>
     <p className="muted">Nhập số tiền sau VAT hoặc sau PIT, theo số tiền thực tế phải trả.</p>
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {notice && <p role="status">{notice}</p>}
     {visible.length ? <div className="hr-scroll"><table className="hr-table">
-      <thead><tr>{["Job", "Đơn vị outsource", "Ngày ký hợp đồng", "Số tiền outsource", "Đợt 1", "Đợt 2", "Đợt 3", "Còn phải trả", "Notes", "Thao tác"].map((label) =>
-        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
+        <th key={id} scope="col">{label}</th>
+      ))}</tr></thead>
       <tbody>{visible.map((contract) => <tr key={contract.id}>
-        <th scope="row">{jobLabel(contract.jobId)}</th><td>{contract.supplier}</td><td>{displayDate(contract.signedDate)}</td>
-        <td>{vnd.format(contract.amount)}</td>
-        {paymentSlots.map((slot) => {
+        <th scope="row">{jobLabel(contract.jobId)}</th>
+        {shown("supplier") && <td>{contract.supplier}</td>}{shown("signed") && <td>{displayDate(contract.signedDate)}</td>}
+        {shown("amount") && <td>{vnd.format(contract.amount)}</td>}
+        {paymentSlots.filter(shown).map((slot) => {
           const payment = contract[slot];
           return <td key={slot}>{payment ? <>{vnd.format(payment.amount)}<br /><small>{displayDate(payment.date)}</small></> : "—"}</td>;
         })}
-        <td>{vnd.format(contract.amount - outsourcePaid(contract))}</td>
-        <td><FinanceNotes notes={contract.notes} /></td>
-        <td>{canEdit && <div className="inline-actions">
+        {shown("due") && <td>{vnd.format(contract.amount - outsourcePaid(contract))}</td>}
+        {shown("notes") && <td><FinanceNotes notes={contract.notes} /></td>}
+        {shown("actions") && <td><div className="inline-actions">
           <button type="button" className="ghost-btn" onClick={() => open({ contract, remove: false })}>Sửa</button>
           <button type="button" className="ghost-btn" onClick={() => open({ contract, remove: true })}>Xoá</button>
-        </div>}</td>
+        </div></td>}
       </tr>)}</tbody>
     </table></div> : !loadError && <p className="muted">{contracts?.length ? "Không có khoản outsource phù hợp."
       : contracts ? "Chưa có khoản outsource." : "Đang tải hợp đồng outsource…"}</p>}

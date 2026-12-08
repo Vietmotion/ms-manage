@@ -3,7 +3,7 @@ import { db } from "../../../firebase/config";
 import type { EmployeeRecord } from "../../types/domain";
 
 export type EmployeeFields = Pick<EmployeeRecord,
-  "employeeCode" | "employeeCodeAliases" | "fullName" | "email" | "phone" | "jobTitle" | "startDate" | "probationStartDate" | "status">;
+  "employeeCode" | "employeeCodeAliases" | "fullName" | "email" | "companyEmail" | "phone" | "jobTitle" | "startDate" | "probationStartDate" | "status">;
 
 export interface OfficialEmployeeProfile {
   sourcePeriod?: string;

@@ -50,6 +50,7 @@ export interface TaskCommentRecord {
 export type EmploymentStatus = "probation" | "official" | "resigned";
 
 export interface EmployeeRecord {
+  companyEmail?: string;
   id: string;
   userUid: string | null;
   employeeCode: string;

@@ -3,7 +3,7 @@ import { employmentDate } from "../../core/utils/employee-pay";
 import { normalizeEmployeeEmails } from "./employee-email";
 import type { EmployeeFields, OfficialEmployeeProfile } from "../../core/services/repositories/employee-profiles.repository";
 
-const aliases: Record<Exclude<keyof EmployeeFields, "employeeCodeAliases"> | "salary", string[]> = {
+const aliases: Record<Exclude<keyof EmployeeFields, "employeeCodeAliases" | "companyEmail"> | "salary", string[]> = {
   employeeCode: ["employeecode", "employeeid", "code", "manhanvien", "manv"],
   fullName: ["fullname", "name", "hoten", "hovaten", "tennhanvien"],
   email: ["email", "workemail"],

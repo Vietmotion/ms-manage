@@ -1,7 +1,7 @@
 export const financeNotesLimit = 2000;
 
 export function FinanceNotesInput({ notes }: { notes?: string }) {
-  return <label>Notes <textarea className="finance-notes-input" name="notes" rows={3}
+  return <label>Notes <textarea className="auto-grow-notes" name="notes" rows={3}
     maxLength={financeNotesLimit} defaultValue={notes ?? ""} /></label>;
 }
 

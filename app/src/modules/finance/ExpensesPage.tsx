@@ -1,3 +1,4 @@
+import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import { isCeo } from "../../core/types/auth";
@@ -77,6 +78,18 @@ export function ExpensesPage() {
     (!method || expense.method === method) &&
     [expense.name, expense.notes].some((value) => financeSearchText(value).includes(keyword))) ?? [];
 
+  const columnVisibility = useColumnVisibility();
+  const columns = [
+    { id: "date", label: "Ngày" },
+    { id: "expense", label: "Tên khoản chi" },
+    { id: "category", label: "Loại chi" },
+    { id: "method", label: "Hình thức chi" },
+    { id: "amount", label: "Số tiền" },
+    { id: "notes", label: "Notes" },
+    { id: "actions", label: "Thao tác" },
+  ].filter(({ id }) => id !== "actions" || canEdit);
+  const shown = (id: string) => columnVisibility.isVisible(id) && (id !== "actions" || canEdit);
+
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2>Chi phí</h2>
       {canEdit && <button type="button" className="primary-btn" disabled={!expenses || busy} onClick={() => open("new")}>Thêm khoản chi</button>}
@@ -92,20 +105,25 @@ export function ExpensesPage() {
         <option value="">Tất cả hình thức</option>
         {methods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
+      <ColumnPicker columns={columns.filter(({ id }) => id !== "expense")} visibility={columnVisibility} />
     </div>
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {notice && <p role="status">{notice}</p>}
     {visible.length ? <div className="hr-scroll"><table className="hr-table">
-      <thead><tr>{["Ngày", "Tên khoản chi", "Loại chi", "Hình thức chi", "Số tiền", "Notes", "Thao tác"].map((label) =>
-        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
+        <th key={id} scope="col">{label}</th>
+      ))}</tr></thead>
       <tbody>{visible.map((expense) => <tr key={expense.id}>
-        <td>{expense.date.split("-").reverse().join("/")}</td><th scope="row">{expense.name}</th>
-        <td>{expenseCategories[expense.category]}</td><td>{expenseMethods[expense.method]}</td>
-        <td>{vnd.format(expense.amount)}</td><td><FinanceNotes notes={expense.notes} /></td>
-        <td>{canEdit && <div className="inline-actions">
+        {shown("date") && <td>{expense.date.split("-").reverse().join("/")}</td>}
+        <th scope="row">{expense.name}</th>
+        {shown("category") && <td>{expenseCategories[expense.category]}</td>}
+        {shown("method") && <td>{expenseMethods[expense.method]}</td>}
+        {shown("amount") && <td>{vnd.format(expense.amount)}</td>}
+        {shown("notes") && <td><FinanceNotes notes={expense.notes} /></td>}
+        {shown("actions") && <td><div className="inline-actions">
           <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: false })}>Sửa</button>
           <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: true })}>Xoá</button>
-        </div>}</td>
+        </div></td>}
       </tr>)}</tbody>
     </table></div> : !loadError && <p className="muted">{expenses?.length ? "Không có khoản chi phù hợp."
       : expenses ? "Chưa có khoản chi." : "Đang tải khoản chi…"}</p>}
