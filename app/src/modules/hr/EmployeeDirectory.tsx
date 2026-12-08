@@ -307,6 +307,18 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
     );
   }
 
+  function openEditor(profile: EmployeeRecord) {
+    if (!canEdit || busy) return;
+    setError("");
+    setNotice("");
+    setEdited({
+      profile,
+      salary: salaryReady ? compensation[profile.id]?.monthlySalaryVnd ?? null : null,
+      compensation: salaryReady ? compensation[profile.id] : undefined,
+      canEditPrivateFields: salaryReady
+    });
+  }
+
   function saveEditor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!edited) return;
@@ -401,7 +413,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       </div>
       {addNotice && <p role="status">{addNotice}</p>}
       {notice && !selected && <p role="status">{notice}</p>}
-      {!selected && error && <p className="error-text" role="alert">{error}</p>}
+      {!selected && !edited && error && <p className="error-text" role="alert">{error}</p>}
       <div className="inline-actions hr-filters">
         <label>Tìm nhân viên <input placeholder="Tên, mã hoặc chức danh" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <label>Trạng thái <select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -418,15 +430,16 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
         <ColumnPicker columns={columns} visibility={columnVisibility} />
       </div>
       <div className="hr-table-shell hr-scroll" role="region" aria-label="Bảng danh sách nhân sự" tabIndex={0}>
-        <table className="hr-table hr-directory-table" style={{ minWidth: (visibleColumns.length + 1) * 100 }}>
+        <table className="hr-table hr-directory-table" style={{ minWidth: (visibleColumns.length + (canEdit ? 2 : 1)) * 100 }}>
           <thead><tr>
             <th scope="col">Họ và tên</th>
             {visibleColumns.map(({ id, label, numeric }) => (
               <th key={id} scope="col" className={numeric ? "hr-number" : undefined}>{label}</th>
             ))}
+            {canEdit && <th scope="col">Thao tác</th>}
           </tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td className="hr-empty" colSpan={visibleColumns.length + 1}>
+            {rows.length === 0 && <tr><td className="hr-empty" colSpan={visibleColumns.length + (canEdit ? 2 : 1)}>
               {loading ? "Đang tải danh sách…" : employees.length ? "Không có nhân viên phù hợp với bộ lọc." : "Chưa có hồ sơ nhân viên."}
             </td></tr>}
             {rows.map((row) => (
@@ -438,6 +451,8 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
                 {visibleColumns.map(({ id, numeric, cell }) => (
                   <td key={id} className={numeric ? "hr-number" : undefined}>{cell(row)}</td>
                 ))}
+                {canEdit && <td><button type="button" className="ghost-btn" aria-haspopup="dialog"
+                  aria-label={`Chỉnh sửa hồ sơ ${row.fullName}`} disabled={busy} onClick={() => openEditor(row)}>Chỉnh sửa</button></td>}
               </tr>
             ))}
           </tbody>
@@ -451,84 +466,76 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
         canViewCompensation={canViewPay && salaryReady} daysOff={canViewPay && month && leaveReady ? days.get(selected.id)?.size ?? 0 : undefined}
         currentDate={currentDate}
         onClose={closeProfile}
-        action={canEdit && <button type="button" className="primary-btn" disabled={busy} onClick={() => {
-          setError("");
-          setNotice("");
-          setEdited({
-            profile: selected,
-            salary: salaryReady ? compensation[selected.id]?.monthlySalaryVnd ?? null : null,
-            compensation: salaryReady ? compensation[selected.id] : undefined,
-            canEditPrivateFields: salaryReady
-          });
-        }}>Chỉnh sửa hồ sơ</button>}>
+        action={canEdit && <button type="button" className="primary-btn" disabled={busy}
+          onClick={() => openEditor(selected)}>Chỉnh sửa hồ sơ</button>}>
         {!edited && error && <p className="error-text" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
-        {edited && canEdit && (
-          <EmployeeEditorDialog key={edited.profile.id} onCancel={() => { if (!busy) setEdited(null); }}>
-            <form className="hr-profile-editor" onSubmit={saveEditor}>
-              <h3 id="hr-editor-title">Chỉnh sửa hồ sơ</h3>
-              {error && <p className="error-text" role="alert">{error}</p>}
-              <fieldset className="hr-editor-section">
-                <legend>Thông tin cơ bản và liên hệ</legend>
-                <div className="form-grid hr-editor-fields">
-                  <label>Họ và tên <input name="fullName" defaultValue={edited.profile.fullName} required /></label>
-                  <label>Email cá nhân <input name="email" inputMode="email" autoCapitalize="none" spellCheck={false}
-                    defaultValue={edited.profile.email} /></label>
-                  <label>Email công ty <input name="companyEmail" type="email" autoCapitalize="none" spellCheck={false}
-                    defaultValue={edited.profile.companyEmail} /></label>
-                  <label>Điện thoại <input name="phone" type="tel" defaultValue={edited.profile.phone ?? ""} /></label>
-                </div>
-              </fieldset>
-              <fieldset className="hr-editor-section">
-                <legend>Công việc và hợp đồng</legend>
-                <div className="form-grid hr-editor-fields">
-                  <label>Chức danh
-                    <select name="jobTitle" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)}>
-                      <option value="">{edited.profile.jobTitle || "Chọn chức danh"}</option>
-                      {employeeJobTitles.map((title) => <option key={title}>{title}</option>)}
-                    </select>
-                  </label>
-                  <label>Trạng thái <select name="status" defaultValue={edited.profile.status === "probation"
-                    ? "probation" : payByEmployee[edited.profile.id].status}>
-                    {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                  </select></label>
-                  <label>Ngày vào làm <input name="startDate" type="date" defaultValue={edited.profile.startDate?.slice(0, 10)} /></label>
-                  <label>Ngày bắt đầu thử việc <input name="probationDate" type="date" defaultValue={(edited.profile.probationStartDate || edited.compensation?.officialProfile?.probationDate || "").slice(0, 10)} /></label>
-                  {edited.canEditPrivateFields && contractFields.map(renderOfficialField)}
-                </div>
-              </fieldset>
-              {edited.canEditPrivateFields ? <>
-                <fieldset className="hr-editor-section">
-                  <legend>Hồ sơ cá nhân và bảo hiểm</legend>
-                  <div className="form-grid hr-editor-fields">{personalFields.map(renderOfficialField)}</div>
-                </fieldset>
-                <fieldset className="hr-editor-section">
-                  <legend>Thông tin lương</legend>
-                  <div className="form-grid hr-editor-fields">
-                    <label>Lương net chính thức (VND) <MoneyInput name="salary" amount={edited.salary} /></label>
-                    {payrollFields.map(renderOfficialField)}
-                  </div>
-                </fieldset>
-                <div className="form-grid">
-                  <label>Note <textarea className="auto-grow-notes" name="notes" rows={3}
-                    defaultValue={combinedNote(edited.compensation?.officialProfile)} /></label>
-                </div>
-              </> : <p className="muted">Dữ liệu lương và hồ sơ riêng chưa tải. Bạn có thể lưu thông tin cơ bản.</p>}
-              <div className="inline-actions">
-                <button className="primary-btn" disabled={busy}>Lưu thay đổi</button>
-                <button type="button" className="ghost-btn" disabled={busy} onClick={() => setEdited(null)}>Hủy chỉnh sửa</button>
-                <button type="button" className="danger-btn" disabled={busy} onClick={() => {
-                  if (window.confirm(`Delete the profile for ${edited.profile.fullName}?`)) {
-                    void onDelete(edited.profile.id);
-                    closeProfile();
-                  }
-                }}>Xóa hồ sơ</button>
-              </div>
-            </form>
-          </EmployeeEditorDialog>
-        )}
         {canEdit && !edited && <EmployeeWorkSettings employee={selected} canLink={canLink} leaves={leaveReady ? leaves : null} />}
       </EmployeeProfile>}
+      {edited && canEdit && (
+        <EmployeeEditorDialog key={edited.profile.id} onCancel={() => { if (!busy) setEdited(null); }}>
+          <form className="hr-profile-editor" onSubmit={saveEditor}>
+            <h3 id="hr-editor-title">Chỉnh sửa hồ sơ</h3>
+            {error && <p className="error-text" role="alert">{error}</p>}
+            <fieldset className="hr-editor-section">
+              <legend>Thông tin cơ bản và liên hệ</legend>
+              <div className="form-grid hr-editor-fields">
+                <label>Họ và tên <input name="fullName" defaultValue={edited.profile.fullName} required /></label>
+                <label>Email cá nhân <input name="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+                  defaultValue={edited.profile.email} /></label>
+                <label>Email công ty <input name="companyEmail" type="email" autoCapitalize="none" spellCheck={false}
+                  defaultValue={edited.profile.companyEmail} /></label>
+                <label>Điện thoại <input name="phone" type="tel" defaultValue={edited.profile.phone ?? ""} /></label>
+              </div>
+            </fieldset>
+            <fieldset className="hr-editor-section">
+              <legend>Công việc và hợp đồng</legend>
+              <div className="form-grid hr-editor-fields">
+                <label>Chức danh
+                  <select name="jobTitle" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)}>
+                    <option value="">{edited.profile.jobTitle || "Chọn chức danh"}</option>
+                    {employeeJobTitles.map((title) => <option key={title}>{title}</option>)}
+                  </select>
+                </label>
+                <label>Trạng thái <select name="status" defaultValue={edited.profile.status === "probation"
+                  ? "probation" : payByEmployee[edited.profile.id].status}>
+                  {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select></label>
+                <label>Ngày vào làm <input name="startDate" type="date" defaultValue={edited.profile.startDate?.slice(0, 10)} /></label>
+                <label>Ngày bắt đầu thử việc <input name="probationDate" type="date" defaultValue={(edited.profile.probationStartDate || edited.compensation?.officialProfile?.probationDate || "").slice(0, 10)} /></label>
+                {edited.canEditPrivateFields && contractFields.map(renderOfficialField)}
+              </div>
+            </fieldset>
+            {edited.canEditPrivateFields ? <>
+              <fieldset className="hr-editor-section">
+                <legend>Hồ sơ cá nhân và bảo hiểm</legend>
+                <div className="form-grid hr-editor-fields">{personalFields.map(renderOfficialField)}</div>
+              </fieldset>
+              <fieldset className="hr-editor-section">
+                <legend>Thông tin lương</legend>
+                <div className="form-grid hr-editor-fields">
+                  <label>Lương net chính thức (VND) <MoneyInput name="salary" amount={edited.salary} /></label>
+                  {payrollFields.map(renderOfficialField)}
+                </div>
+              </fieldset>
+              <div className="form-grid">
+                <label>Note <textarea className="auto-grow-notes" name="notes" rows={3}
+                  defaultValue={combinedNote(edited.compensation?.officialProfile)} /></label>
+              </div>
+            </> : <p className="muted">Dữ liệu lương và hồ sơ riêng chưa tải. Bạn có thể lưu thông tin cơ bản.</p>}
+            <div className="inline-actions">
+              <button className="primary-btn" disabled={busy}>Lưu thay đổi</button>
+              <button type="button" className="ghost-btn" disabled={busy} onClick={() => setEdited(null)}>Hủy chỉnh sửa</button>
+              <button type="button" className="danger-btn" disabled={busy} onClick={() => {
+                if (window.confirm(`Delete the profile for ${edited.profile.fullName}?`)) {
+                  void onDelete(edited.profile.id);
+                  closeProfile();
+                }
+              }}>Xóa hồ sơ</button>
+            </div>
+          </form>
+        </EmployeeEditorDialog>
+      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function useColumnVisibility(defaultHidden: readonly string[] = []) {
   const [hidden, setHidden] = useState<string[]>(() => [...defaultHidden]);
@@ -13,8 +13,22 @@ export function ColumnPicker({ columns, visibility }: {
   columns: readonly { id: string; label: string }[];
   visibility: ReturnType<typeof useColumnVisibility>;
 }) {
+  const picker = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function closeOnOutsideClick(event: PointerEvent) {
+      const menu = picker.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsideClick, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick, true);
+  }, []);
+
   return (
-      <details className="column-picker">
+    <details ref={picker} className="column-picker">
       <summary className="ghost-btn">Hiển thị cột</summary>
       <fieldset>
         <legend>Các cột trong bảng</legend>

@@ -93,7 +93,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
     }
   }
 
-  const columnVisibility = useColumnVisibility();
+  const columnVisibility = useColumnVisibility(["brief", "reward", "notes"]);
   const columns = [
     { id: "project", label: "Dự án" },
     { id: "client", label: "Client" },
