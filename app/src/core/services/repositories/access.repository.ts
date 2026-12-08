@@ -14,7 +14,7 @@ export interface AccessProfile {
 export function subscribeAccess(onData: (rows: AccessProfile[]) => void, onError: () => void) {
   return onSnapshot(collection(db, "users"), (snapshot) => {
     onData(snapshot.docs.map((item) => ({ ...item.data(), uid: item.id }) as AccessProfile)
-      .filter((item) => item.email?.toLowerCase() !== ceoEmail)
+      .filter((item) => item.email?.toLowerCase() !== ceoEmail && item.accessStatus !== "archived")
       .sort((a, b) => (a.email ?? "").localeCompare(b.email ?? "")));
   }, onError);
 }
@@ -24,15 +24,16 @@ export function subscribePendingAccess(onCount: (count: number) => void, onError
     (snapshot) => onCount(snapshot.size), onError);
 }
 
-export async function decideAccess(profile: AccessProfile, team: AccessTeam | null) {
+export async function decideAccess(profile: AccessProfile, decision: AccessTeam | "archive" | null) {
   const ref = doc(db, "users", profile.uid);
   await runTransaction(db, async (transaction) => {
     const data = (await transaction.get(ref)).data();
-    if (!data || data.accessStatus !== profile.accessStatus || data.accessTeam !== profile.accessTeam || data.role !== profile.role) {
+    if (!data || data.email?.toLowerCase() === ceoEmail || data.accessStatus === "archived" || data.accessStatus !== profile.accessStatus || data.accessTeam !== profile.accessTeam || data.role !== profile.role) {
       throw new Error("Tài khoản đã thay đổi. Kiểm tra lại trước khi lưu.");
     }
+    const team = decision === "archive" ? null : decision;
     transaction.update(ref, {
-      role: "staff", accessStatus: team ? "approved" : "rejected", accessTeam: team,
+      role: "staff", accessStatus: decision === "archive" ? "archived" : team ? "approved" : "rejected", accessTeam: team,
       isActive: team !== null, updatedAt: serverTimestamp()
     });
   });

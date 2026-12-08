@@ -348,8 +348,8 @@ a {
 
 .auth-card {
   width: min(440px, 100%);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 252, 255, 0.93) 100%);
-  border: 1px solid rgba(164, 188, 219, 0.45);
+  background: linear-gradient(180deg, var(--surface-1), var(--surface-2));
+  border: 1px solid var(--surface-border);
   border-radius: 8px;
   padding: 28px;
   box-shadow: 0 18px 42px rgba(30, 75, 130, 0.11);

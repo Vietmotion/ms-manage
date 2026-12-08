@@ -83,12 +83,14 @@ service cloud.firestore {
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
         request.resource.data.uid == uid() && request.resource.data.email == request.auth.token.email;
       allow update: if (isCeo() && userId != uid() &&
+        resource.data.get('email', '') != 'vietle@mightystone.vn' &&
+        resource.data.get('accessStatus', 'approved') != 'archived' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'accessStatus', 'accessTeam', 'isActive', 'updatedAt']) &&
         request.resource.data.role == 'staff' &&
         request.resource.data.updatedAt == request.time &&
         ((request.resource.data.accessStatus == 'approved' && request.resource.data.isActive == true &&
           request.resource.data.accessTeam in ['admin', 'account', 'designer', 'motion', 'editor']) ||
-         (request.resource.data.accessStatus == 'rejected' && request.resource.data.isActive == false &&
+         (request.resource.data.accessStatus in ['rejected', 'archived'] && request.resource.data.isActive == false &&
           request.resource.data.accessTeam == null))) ||
         (hasRole(['admin']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeId'])) ||
         (signedIn() && (userId == uid() || hasRole(['hr'])) &&
@@ -114,18 +116,22 @@ service cloud.firestore {
       allow delete: if hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid');
     }
 
+    function canManageEmployees() {
+      return hasRole(['admin', 'hr']) || hasAccessTeam(['admin']);
+    }
+
     match /employees/{employeeId} {
       allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']) || (signedIn() && resource.data.userUid == uid()) || (signedIn() && resource.data.managerUid == uid());
-      allow create: if hasRole(['admin', 'hr']) && request.resource.data.userUid == null;
+      allow create: if canManageEmployees() && request.resource.data.userUid == null;
       allow update: if hasRole(['admin']) ||
-        (hasRole(['hr']) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']));
-      allow delete: if hasRole(['admin', 'hr']);
+        (canManageEmployees() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']));
+      allow delete: if canManageEmployees();
     }
 
     match /employeeCompensation/{employeeId} {
       allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']);
-      allow delete: if hasRole(['admin', 'hr']);
-      allow create, update: if hasRole(['admin', 'hr']) &&
+      allow delete: if canManageEmployees();
+      allow create, update: if canManageEmployees() &&
         request.resource.data.keys().hasOnly(['monthlySalaryVnd', 'officialProfile', 'updatedAt']) &&
         (!('monthlySalaryVnd' in request.resource.data) ||
           (request.resource.data.monthlySalaryVnd is int &&
@@ -224,7 +230,7 @@ service cloud.firestore {
     }
 
     function canManageJobs() {
-      return isCeo() || hasAccessTeam(['account']) ||
+      return canManageFinance() || hasAccessTeam(['account']) ||
         (signedIn() && !('accessTeam' in currentUser().data) && isJobAccount());
     }
 
@@ -268,7 +274,7 @@ service cloud.firestore {
     }
 
     function canManageFinance() {
-      return isCeo();
+      return isCeo() || hasAccessTeam(['admin']);
     }
 
     function validFinanceEntry(data) {

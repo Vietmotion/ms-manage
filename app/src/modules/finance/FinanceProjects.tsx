@@ -63,7 +63,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || busy) return;
+    if (!canEdit || !editor || busy) return;
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? "").trim();
     setError("");

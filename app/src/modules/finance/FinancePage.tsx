@@ -4,7 +4,7 @@ import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { useAuth } from "../../core/hooks/useAuth";
 import { deleteFinance, saveFinance, subscribeFinance, subscribeFinanceProjects, type FinanceEntry, type FinanceProject } from "../../core/services/repositories/finance.repository";
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
-import { canReadFinance, canReadFullFinance, isCeo } from "../../core/types/auth";
+import { canReadFinance, canReadFullFinance, canManageFinance } from "../../core/types/auth";
 import { subscribeOutsourcing } from "../../core/services/repositories/outsourcing.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
 import { FinanceProjects } from "./FinanceProjects";
@@ -27,7 +27,7 @@ export function FinanceWorkspace() {
 export function FinancePage() {
   const { user } = useAuth();
   if (!user) return null;
-  return <FinanceLedger key={user.uid + String(isCeo(user))} uid={user.uid} canEdit={isCeo(user)} />;
+  return <FinanceLedger key={user.uid + String(canManageFinance(user))} uid={user.uid} canEdit={canManageFinance(user)} />;
 }
 
 type ReceiptAction = { jobId: string; entry?: FinanceEntry; remove?: boolean };
@@ -69,7 +69,7 @@ function FinanceLedger({ uid, canEdit }: { uid: string; canEdit: boolean }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || busy) return;
+    if (!canEdit || !action || busy) return;
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setFormError("");

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { hrQueryRole } from "../../core/types/auth";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { canManageEmployees, hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord } from "../../core/types/domain";
 import {
@@ -29,9 +29,7 @@ export function HRPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [createNotice, setCreateNotice] = useState<string | null>(null);
 
-  const canCreateEmployee = useMemo(() => {
-    return user?.role === "admin" || user?.role === "hr";
-  }, [user?.role]);
+  const canEditEmployees = canManageEmployees(user);
 
   useEffect(() => {
     if (!user) {
@@ -86,7 +84,7 @@ export function HRPage() {
 
   async function onCreateEmployee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!user || !canCreateEmployee || creating) return;
+    if (!user || !canEditEmployees || creating) return;
 
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -117,6 +115,7 @@ export function HRPage() {
   }
 
   async function onDeleteEmployee(id: string) {
+    if (!canEditEmployees) return;
     try {
       await deleteEmployee(id);
     } catch (err) {
@@ -127,12 +126,12 @@ export function HRPage() {
 
   return (
     <div className="stack-gap hr-page">
-      <EmployeeDirectory key={user?.uid} uid={user?.uid ?? ""} canEdit={canCreateEmployee} canViewPay={canCreateEmployee || user?.accessTeam === "admin"} canLink={user?.role === "admin"}
+      <EmployeeDirectory key={user?.uid} uid={user?.uid ?? ""} canEdit={canEditEmployees} canViewPay={canEditEmployees} canLink={user?.role === "admin"}
         employees={employees} leaves={leaveRequests} leaveReady={leaveReady} loading={loading} onDelete={onDeleteEmployee} onAdd={openCreateEmployee} addNotice={createNotice} />
       {error && <p className="error-text" role="alert">{error}</p>}
 
 
-      {canCreateEmployee && (
+      {canEditEmployees && (
         <dialog ref={createDialog} className="modal-content hr-create-dialog" aria-labelledby="hr-create-title"
           onCancel={(event) => { if (creating) event.preventDefault(); }}
           onClose={(event) => event.currentTarget.querySelector("form")?.reset()}>

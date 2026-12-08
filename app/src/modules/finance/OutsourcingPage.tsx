@@ -1,7 +1,7 @@
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
-import { isCeo } from "../../core/types/auth";
+import { canManageFinance } from "../../core/types/auth";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { deleteOutsource, outsourcePaid, paymentSlots, saveOutsource, subscribeOutsourcing, type OutsourceContract } from "../../core/services/repositories/outsourcing.repository";
@@ -15,7 +15,7 @@ type Editor = "new" | { contract: OutsourceContract; remove: boolean };
 
 export function OutsourcingPage() {
   const { user } = useAuth();
-  const canEdit = isCeo(user);
+  const canEdit = canManageFinance(user);
   const [contracts, setContracts] = useState<OutsourceContract[] | null>(null);
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);

@@ -23,17 +23,19 @@ function LoginRequests() {
     if (busy) return;
     const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     const team = String(new FormData(event.currentTarget).get("team") ?? "");
-    if (decision !== "reject" && !Object.prototype.hasOwnProperty.call(accessTeams, team)) {
+    if (decision !== "reject" && decision !== "archive" && !Object.prototype.hasOwnProperty.call(accessTeams, team)) {
       setError("Chọn phòng ban trước khi duyệt.");
       return;
     }
     if (decision === "reject" && !window.confirm(`Từ chối quyền truy cập của ${profile.email}?`)) return;
+    if (decision === "archive" && !window.confirm(`Xóa ${profile.email} khỏi danh sách và thu hồi quyền truy cập?`)) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await decideAccess(profile, decision === "reject" ? null : team as AccessTeam);
-      setNotice(decision === "reject" ? "Đã từ chối quyền truy cập." : "Đã lưu quyền truy cập.");
+      await decideAccess(profile, decision === "archive" ? "archive" : decision === "reject" ? null : team as AccessTeam);
+      setNotice(decision === "archive" ? "Đã xóa khỏi danh sách và thu hồi quyền truy cập."
+        : decision === "reject" ? "Đã từ chối quyền truy cập." : "Đã lưu quyền truy cập.");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không lưu được quyền truy cập.");
     } finally {
@@ -67,6 +69,7 @@ function LoginRequests() {
           </select>
           <button type="submit" value="approve" className="primary-btn" disabled={busy}>{profile.accessStatus === "approved" ? "Cập nhật" : "Duyệt"}</button>
           {profile.accessStatus !== "rejected" && <button type="submit" value="reject" className="ghost-btn" disabled={busy}>Từ chối</button>}
+          <button type="submit" value="archive" className="danger-btn" disabled={busy}>Xóa</button>
         </form></td>
       </tr>)}</tbody>
     </table></div>}

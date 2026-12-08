@@ -1,7 +1,7 @@
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
-import { isCeo } from "../../core/types/auth";
+import { canManageFinance } from "../../core/types/auth";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { deleteExpense, expenseCategories, expenseMethods, saveExpense, subscribeExpenses, type Expense } from "../../core/services/repositories/expense.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
@@ -16,7 +16,7 @@ const methods = Object.entries(expenseMethods);
 
 export function ExpensesPage() {
   const { user } = useAuth();
-  const canEdit = isCeo(user);
+  const canEdit = canManageFinance(user);
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState("");
