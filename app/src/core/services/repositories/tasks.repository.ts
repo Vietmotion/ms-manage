@@ -6,6 +6,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   where,
@@ -37,6 +38,7 @@ interface UpdateTaskDetailsInput {
   description: string;
   assigneeUid: string | null;
   assigneeUids: string[];
+  score?: number | null;
   status: TaskStatus;
   priority: TaskPriority;
   dueStartDate: string | null;
@@ -66,6 +68,8 @@ function mapTaskDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskRecord {
     reporterUid: data.reporterUid ?? "",
     priority: data.priority ?? "medium",
     status: taskStatuses.find((status) => status === data.status) ?? "todo",
+    score: data.score ?? null,
+    scoreApproved: data.scoreApproved === true,
     dueStartDate: toIsoDate(data.dueStartDate) || toIsoDate(data.dueDate) || null,
     dueEndDate: toIsoDate(data.dueEndDate) || toIsoDate(data.dueDate) || null,
     dueStartTime: typeof data.dueStartTime === "string" ? data.dueStartTime : null,
@@ -179,6 +183,7 @@ export async function updateTaskDetails(id: string, input: UpdateTaskDetailsInpu
     description: input.description,
     assigneeUid: input.assigneeUid,
     assigneeUids: input.assigneeUids,
+    ...(input.score !== undefined ? { score: input.score } : {}),
     status: input.status,
     priority: input.priority,
     dueStartDate: input.dueStartDate,
@@ -203,3 +208,35 @@ export async function deleteTask(id: string): Promise<void> {
   await deleteDoc(doc(db, "tasks", id));
 }
 
+
+export async function reviewTaskScore(task: TaskRecord, score: number | null): Promise<void> {
+  if (score !== null && (!Number.isInteger(score) || score < 1 || score > 5)) {
+    throw new Error("Điểm task phải là số nguyên từ 1 đến 5.");
+  }
+  const taskRef = doc(db, "tasks", task.id);
+  const awardRef = doc(db, "taskScoreAwards", task.id);
+  await runTransaction(db, async (transaction) => {
+    const data = (await transaction.get(taskRef)).data();
+    if (!data || data.assigneeUid !== task.assigneeUid || data.status !== task.status ||
+        (data.scoreApproved === true) !== Boolean(task.scoreApproved) || (data.score ?? null) !== (task.score ?? null)) {
+      throw new Error("Task đã thay đổi. Hãy mở lại trước khi duyệt.");
+    }
+    if (score === null) {
+      if (!data.scoreApproved) throw new Error("Task chưa được duyệt.");
+      transaction.update(taskRef, { status: "review", scoreApproved: false, updatedAt: serverTimestamp() });
+      transaction.delete(awardRef);
+      return;
+    }
+
+    const uid = data.assigneeUid;
+    if (data.status === "canceled" || typeof uid !== "string" || !uid ||
+        (Array.isArray(data.assigneeUids) && data.assigneeUids.length > 1)) {
+      throw new Error("Task cần có đúng một người phụ trách và chưa bị hủy.");
+    }
+    const profile = (await transaction.get(doc(db, "users", uid))).data();
+    if (!profile) throw new Error("Không tìm thấy tài khoản người phụ trách.");
+    const displayName = typeof profile.displayName === "string" ? profile.displayName.trim().slice(0, 160) : "";
+    transaction.update(taskRef, { status: "done", score, scoreApproved: true, updatedAt: serverTimestamp() });
+    transaction.set(awardRef, { uid, displayName: displayName || "Thành viên", points: score });
+  });
+}

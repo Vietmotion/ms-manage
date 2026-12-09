@@ -1,3 +1,4 @@
+import { TaskScoreboard } from "../../core/components/TaskScoreboard";
 import { UiText } from "../../core/components/UiText";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -122,6 +123,7 @@ export function MainboardPage() {
         )}
       </div>
 
+      <TaskScoreboard />
       <div className="panel">
         <h3>Latest Announcements</h3>
         {loadingAnnouncements ? <p>Loading announcements...</p> : null}

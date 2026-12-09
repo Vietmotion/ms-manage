@@ -2014,11 +2014,6 @@ a {
   max-width: 100%;
 }
 
-.todo-detail-inline > .date-range-editor:has(.date-range-editor-grid) {
-  grid-column: 1 / -1;
-  justify-self: end;
-}
-
 .todo-detail-inline label {
   margin-bottom: 0;
   min-width: 0;
@@ -2319,6 +2314,10 @@ a {
   text-align: left;
   padding: 0.2rem 0;
   cursor: pointer;
+}
+
+:root[data-theme-mode="dark"] .hr-name {
+  color: color-mix(in srgb, var(--accent-500) 65%, var(--text-primary));
 }
 
 .hr-name:is(:hover, :focus-visible) {
@@ -3070,3 +3069,73 @@ input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"], 
 :is(.modal-content, .hr-editor-dialog) .form-grid label > :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
   background-color: color-mix(in srgb, var(--field-bg) 88%, var(--accent-500));
 }
+
+.task-job-score-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem 1rem;
+}
+
+.task-job-score-row > label {
+  flex: 1 1 11rem;
+  max-width: 16rem;
+  min-width: 0;
+}
+
+.task-job-score-row > .task-title-field {
+  flex: 2 1 13rem;
+  max-width: none;
+}
+
+.task-job-score-row select {
+  width: 100%;
+}
+
+.task-score-controls {
+  align-items: end;
+}
+
+.task-score-controls input[type="number"] {
+  box-sizing: border-box;
+  width: 4.25rem;
+}
+
+.task-score-controls .task-done-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+}
+
+.task-date-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(24rem, calc(100% - 2rem));
+  margin: auto;
+  color: var(--text-primary);
+}
+
+.task-date-dialog[open] {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.task-date-dialog::backdrop {
+  background: var(--overlay-bg);
+}
+
+.task-date-dialog h3 {
+  margin: 0;
+}
+
+.form-grid label > select.task-priority-field[data-priority] {
+  background-color: color-mix(in srgb, var(--field-bg) 72%, var(--priority-color));
+  border-color: color-mix(in srgb, var(--field-border) 55%, var(--priority-color));
+}
+
+.task-priority-field[data-priority="low"] { --priority-color: #45a678; }
+.task-priority-field[data-priority="medium"] { --priority-color: #dfb83d; }
+.task-priority-field[data-priority="high"] { --priority-color: #dc7b3d; }
+.task-priority-field[data-priority="critical"] { --priority-color: #e45e68; }

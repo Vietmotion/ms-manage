@@ -30,6 +30,8 @@ export interface TaskRecord {
   reporterUid: string;
   priority: TaskPriority;
   status: TaskStatus;
+  score?: number | null;
+  scoreApproved?: boolean;
   dueStartDate: string | null;
   dueEndDate: string | null;
   dueStartTime: string | null;

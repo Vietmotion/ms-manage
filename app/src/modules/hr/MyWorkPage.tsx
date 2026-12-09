@@ -1,3 +1,4 @@
+import { TaskScoreboard } from "../../core/components/TaskScoreboard";
 import { UiText } from "../../core/components/UiText";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -101,6 +102,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
           <div><dt><UiText id="Status" /></dt><dd>{employmentStatusLabels[employeePay(employee, null, null).status]}</dd></div>
         </dl>}
       </section>
+      <TaskScoreboard uid={uid} />
       {formError("profile")}
       {!employee && !errors.profile && <p className="panel">{profiles === null ? "Đang tải hồ sơ…" :
         profiles.length > 1 ? "Tài khoản đang gắn với nhiều hồ sơ. Liên hệ Admin để kiểm tra." :

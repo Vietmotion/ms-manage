@@ -4,6 +4,7 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { useAuth } from "../../core/hooks/useAuth";
 import { RichTextEditor } from "../../core/components/RichTextEditor";
 import { taskStatuses as statuses, type TaskCommentRecord, type TaskPriority, type TaskRecord, type TaskStatus } from "../../core/types/domain";
+import { isCeo } from "../../core/types/auth";
 import { db } from "../../firebase/config";
 import {
   createTask,
@@ -11,7 +12,8 @@ import {
   subscribeTasksForUser,
   updateTaskStatus,
   updateTaskSchedule,
-  updateTaskDetails
+  updateTaskDetails,
+  reviewTaskScore
 } from "../../core/services/repositories/tasks.repository";
 import {
   addTaskComment,
@@ -203,6 +205,15 @@ function DateRangeEditor({
   const t = useUiText();
   const [draft, setDraft] = useState<{ start: string | null; end: string | null; endTime: string | null } | null>(null);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  const isOpen = draft !== null;
+
+  useEffect(() => {
+    const popup = dialog.current;
+    if (isOpen && popup && !popup.open) popup.showModal();
+    if (!isOpen && popup?.open) popup.close();
+  }, [isOpen]);
+
   function saveDates() {
     if (!draft) return;
     onStartChange(draft.start);
@@ -227,49 +238,53 @@ function DateRangeEditor({
           Clear
         </button>
       </div>
-      {!draft && <button
+      <button
         type="button"
         className={`date-range-summary ${dueTone !== "normal" ? `date-range-summary-${dueTone}` : ""}`}
         onClick={() => setDraft({ start: startValue, end: endValue, endTime: endTimeValue })}
-        aria-expanded={false}
+        aria-haspopup="dialog"
       >
         <span className="date-range-summary-value">{summary}</span>
-      </button>}
-      {draft && <>
-        <div className="date-range-editor-grid">
-          <label>
-            <UiText id="Due Start" />
-            <input
-              type="date"
-              value={draft.start?.slice(0, 10) ?? ""}
-              onChange={(event) => setDraft({ ...draft, start: event.target.value || null })}
-              aria-label="Due start day"
-            />
-          </label>
-          <label>
-            <UiText id="Due End" />
-            <input
-              type="date"
-              value={draft.end?.slice(0, 10) ?? ""}
-              onChange={(event) => setDraft({ ...draft, end: event.target.value || null })}
-              aria-label="Due end day"
-            />
-          </label>
-          <label>
-            <UiText id="Due Hour" />
-            <input
-              type="time"
-              value={draft.endTime ?? ""}
-              onChange={(event) => setDraft({ ...draft, endTime: event.target.value || null })}
-              aria-label="Due end hour"
-            />
-          </label>
-        </div>
-        <div className="inline-actions date-range-actions">
-          <button type="button" className="ghost-btn" onClick={() => setDraft(null)}>Cancel</button>
-          <button type="button" className="primary-btn" onClick={saveDates}><UiText id="Save" /></button>
-        </div>
-      </>}
+      </button>
+      <dialog ref={dialog} className="modal-content task-date-dialog" aria-label={t(label)}
+        onClose={(event) => { if (!event.currentTarget.open) setDraft(null); }}>
+        {draft && <>
+          <header className="modal-topbar"><h3>{t(label)}</h3></header>
+          <div className="date-range-editor-grid">
+            <label>
+              <UiText id="Due Start" />
+              <input
+                type="date"
+                value={draft.start?.slice(0, 10) ?? ""}
+                onChange={(event) => setDraft({ ...draft, start: event.target.value || null })}
+                aria-label="Due start day"
+              />
+            </label>
+            <label>
+              <UiText id="Due End" />
+              <input
+                type="date"
+                value={draft.end?.slice(0, 10) ?? ""}
+                onChange={(event) => setDraft({ ...draft, end: event.target.value || null })}
+                aria-label="Due end day"
+              />
+            </label>
+            <label>
+              <UiText id="Due Hour" />
+              <input
+                type="time"
+                value={draft.endTime ?? ""}
+                onChange={(event) => setDraft({ ...draft, endTime: event.target.value || null })}
+                aria-label="Due end hour"
+              />
+            </label>
+          </div>
+          <div className="inline-actions date-range-actions">
+            <button type="button" className="ghost-btn" onClick={() => setDraft(null)}><UiText id="Cancel" /></button>
+            <button type="button" className="primary-btn" onClick={saveDates}><UiText id="Save" /></button>
+          </div>
+        </>}
+      </dialog>
     </div>
   );
 }
@@ -359,7 +374,7 @@ function TaskJobSelect({ jobs, value, onChange }: {
   const available = jobs.filter((job) => job.status === "active" || job.id === value);
   return <label>Job
     <select value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value=""><UiText id="Use a custom task name" /></option>
+      <option value=""><UiText id="No linked job" /></option>
       {value && !available.some((job) => job.id === value) && <option value={value}>{jobDisplayId(value)}</option>}
       {available.map((job) => <option value={job.id} key={job.id}>
         {job.name} · {jobDisplayId(job)}{job.status === "archived" ? " · Đã lưu trữ" : ""}
@@ -429,7 +444,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
   useEffect(() => subscribeJobs(setJobs, () => setJobsError("Không tải được danh mục job.")), []);
   const jobsById = useMemo(() => new Map(jobs.map((job) => [job.id, job])), [jobs]);
   const taskTitle = useCallback((task: TaskRecord) =>
-    task.jobId ? jobsById.get(task.jobId)?.name || task.title || jobDisplayId(jobsById.get(task.jobId) ?? task.jobId) : task.title, [jobsById]);
+    task.title.trim() || (task.jobId ? jobsById.get(task.jobId)?.name || jobDisplayId(task.jobId) : ""), [jobsById]);
 
   const filteredTasks = useMemo(() => {
     const today = new Date();
@@ -456,7 +471,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       const matchesKeyword =
         keyword.length === 0 ||
         taskTitle(task).toLowerCase().includes(keyword) || (task.jobId ?? "").toLowerCase().includes(keyword) ||
-        (task.jobId ? jobsById.get(task.jobId)?.code?.toLowerCase().includes(keyword) : false) ||
+        (task.jobId ? (jobsById.get(task.jobId)?.code?.toLowerCase().includes(keyword) || jobsById.get(task.jobId)?.name.toLowerCase().includes(keyword)) : false) ||
         task.description.toLowerCase().includes(keyword);
       const matchesStatus = statusFilter === "all" || task.status === statusFilter;
       const matchesPriority = priorityFilter === "all" || task.priority === priorityFilter;
@@ -774,24 +789,24 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     });
   }
 
-  function formatTaskDueDayLabel(task: TaskRecord) {
+  function formatTaskDueDayLabel(task: TaskRecord, includeYear = false) {
     const schedule = getTaskSchedule(task);
     if (!schedule.start || !schedule.end) {
       return "No due day";
     }
 
     const startLabel = schedule.start.toLocaleDateString(undefined, {
-      year: "numeric",
+      year: includeYear ? "numeric" : undefined,
       month: "short",
       day: "2-digit"
     });
     const endLabel = schedule.end.toLocaleDateString(undefined, {
-      year: "numeric",
+      year: includeYear ? "numeric" : undefined,
       month: "short",
       day: "2-digit"
     });
 
-    return startLabel === endLabel ? endLabel : `${startLabel} - ${endLabel}`;
+    return schedule.start.getTime() === schedule.end.getTime() ? endLabel : `${startLabel} - ${endLabel}`;
   }
 
   function getDueDayTone(value: string | null): "today" | "next" | "overdue" | "none" {
@@ -938,11 +953,11 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     }
 
     const job = createJobId ? jobsById.get(createJobId) : undefined;
-    if (createJobId ? job?.status !== "active" : !title.trim()) {
-      setError("Chọn một job đang dùng hoặc nhập tên task.");
+    if (!title.trim() || (createJobId && job?.status !== "active")) {
+      setError("Nhập tên task và chọn job đang hoạt động nếu cần liên kết.");
       return;
     }
-    const trimmedTitle = job?.name ?? title.trim();
+    const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
     const normalizedAssigneeUids = normalizeAssigneeUids(
       assigneeUidsInput.length > 0 ? assigneeUidsInput : [user.uid]
@@ -962,7 +977,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
     try {
       const createdId = await createTask({
-        title: job ? "" : trimmedTitle,
+        title: trimmedTitle,
         jobId: job?.id ?? null,
         description: trimmedDescription,
         assigneeUid: normalizedAssigneeUid,
@@ -1015,6 +1030,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     const normalizedAssigneeUids = getTaskAssigneeUids(task);
     setSelectedTask({
       ...task,
+      title: taskTitle(task),
       assigneeUids: normalizedAssigneeUids,
       assigneeUid: normalizedAssigneeUids[0] ?? null,
       dueStartTime: task.dueStartTime ?? null,
@@ -1030,13 +1046,47 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     setSelectedTask(null);
   }
 
+  async function onReviewScore(revoke = false) {
+    if (!selectedTask || !isCeo(user) || isSavingDetails) return;
+    const savedTask = tasks.find(({ id }) => id === selectedTask.id);
+    if (!savedTask || savedTask.status !== selectedTask.status ||
+        savedTask.assigneeUid !== (getTaskAssigneeUids(selectedTask)[0] ?? null)) {
+      setError("Hãy lưu trạng thái và người phụ trách trước khi duyệt.");
+      return;
+    }
+    const score = selectedTask.score;
+    if (!revoke && (score == null || !Number.isInteger(score) || score < 1 || score > 5)) {
+      setError("Nhập điểm nguyên từ 1 đến 5 trước khi duyệt.");
+      return;
+    }
+    setError(null);
+    setIsSavingDetails(true);
+    try {
+      await reviewTaskScore(savedTask, revoke ? null : score ?? null);
+      setSelectedTask((task) => task?.id === savedTask.id ? {
+        ...task,
+        status: revoke ? "review" : "done",
+        scoreApproved: !revoke,
+      } : task);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không cập nhật được điểm task.");
+    } finally {
+      setIsSavingDetails(false);
+    }
+  }
+
   async function onSaveTaskDetails() {
     if (!selectedTask) {
       return;
     }
 
-    if (!selectedTask.jobId && !selectedTask.title.trim()) {
-      setError("Chọn job hoặc nhập tên task trước khi lưu.");
+    if (!selectedTask.title.trim()) {
+      setError("Nhập tên task trước khi lưu.");
+      return;
+    }
+    if (isCeo(user) && selectedTask.score != null &&
+        (!Number.isInteger(selectedTask.score) || selectedTask.score < 1 || selectedTask.score > 5)) {
+      setError("Điểm task phải là số nguyên từ 1 đến 5.");
       return;
     }
     setIsSavingDetails(true);
@@ -1055,6 +1105,8 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         assigneeUids: getTaskAssigneeUids(selectedTask),
         status: selectedTask.status,
         priority: selectedTask.priority,
+        ...(isCeo(user) && !selectedTask.scoreApproved && selectedTask.score !== tasks.find(({ id }) => id === selectedTask.id)?.score
+          ? { score: selectedTask.score ?? null } : {}),
         dueStartDate: normalizedRange.start,
         dueEndDate: normalizedRange.end,
         dueStartTime: selectedTask.dueStartTime ?? null,
@@ -1599,7 +1651,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         key={task.id}
                         type="button"
                         className="kanban-card"
-                        draggable
+                        draggable={!task.scoreApproved}
                         onDragStart={() => onKanbanDragStart(task.id)}
                         onDragEnd={onKanbanDragEnd}
                         onClick={() => handleTaskClick(task)}
@@ -1766,7 +1818,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
                             handleTaskClick(bar.task);
                           }}
-                          title={`${taskTitle(bar.task)} • ${formatTaskDueDayLabel(bar.task)}`}
+                          title={`${taskTitle(bar.task)} • ${formatTaskDueDayLabel(bar.task, true)}`}
                         >
                           <span className="timeline-event-bar-handle timeline-event-bar-handle-start" onPointerDown={(event) => {
                             event.preventDefault();
@@ -1798,7 +1850,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
             <form className="form-grid" onSubmit={handleCreateSubmit}>
               <TaskJobSelect jobs={jobs} value={createJobId} onChange={setCreateJobId} />
               {jobsError && <p className="error-text">{jobsError}</p>}
-              {!createJobId && <label><UiText id="Task name" /> <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>}
+              <label>Task <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
 
               <div className="todo-create-inline">
                 <div className="todo-assignee-field">
@@ -1895,7 +1947,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
                 <label>
                   <UiText id="Priority" />
-                  <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
+                  <select className="task-priority-field" data-priority={priority} value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
                     {priorities.map((item) => (
                       <option key={item} value={item}>
                         {t(item)}
@@ -1975,11 +2027,33 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               {/* Left column: task fields */}
               <div className="task-detail-left">
                 <div className="form-grid">
-                  <TaskJobSelect jobs={jobs} value={selectedTask.jobId ?? ""} onChange={(jobId) =>
-                    setSelectedTask((prev) => prev ? { ...prev, jobId: jobId || null } : prev)} />
-                  {jobsError && <p className="error-text">{jobsError}</p>}
-                  {!selectedTask.jobId && <label><UiText id="Task name" /> <input value={selectedTask.title} required
-                    onChange={(event) => setSelectedTask((prev) => prev ? { ...prev, title: event.target.value } : prev)} /></label>}
+                  <div className="task-job-score-row">
+                    <TaskJobSelect jobs={jobs} value={selectedTask.jobId ?? ""} onChange={(jobId) =>
+                      setSelectedTask((prev) => prev ? { ...prev, jobId: jobId || null } : prev)} />
+                    {jobsError && <p className="error-text">{jobsError}</p>}
+                    <label className="task-title-field">Task <input value={selectedTask.title} required
+                      onChange={(event) => setSelectedTask((prev) => prev ? { ...prev, title: event.target.value } : prev)} /></label>
+                    <div className="inline-actions task-score-controls">
+                      <label><UiText id="Points" />
+                        <input type="number" min={1} max={5} step={1} value={selectedTask.score ?? ""}
+                          readOnly={!isCeo(user)} disabled={isSavingDetails}
+                          onChange={(event) => {
+                            const score = event.currentTarget.value === "" ? null : event.currentTarget.valueAsNumber;
+                            setSelectedTask((task) => task ? { ...task, score } : task);
+                          }} />
+                      </label>
+                      <label className="task-done-checkbox">
+                        <input type="checkbox" checked={Boolean(selectedTask.scoreApproved)}
+                          disabled={!isCeo(user) || isSavingDetails || selectedTask.status === "canceled"}
+                          onChange={(event) => void onReviewScore(!event.currentTarget.checked)} />
+                        <UiText id="Done" />
+                      </label>
+                      {isCeo(user) && selectedTask.scoreApproved &&
+                        selectedTask.score !== tasks.find(({ id }) => id === selectedTask.id)?.score &&
+                        <button type="button" className="ghost-btn" disabled={isSavingDetails}
+                          onClick={() => void onReviewScore()}><UiText id="Update score" /></button>}
+                    </div>
+                  </div>
                   {error && <p className="error-text" role="alert">{error}</p>}
                   <div className="todo-detail-inline">
                     <div className="todo-assignee-field">
@@ -2003,6 +2077,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                                 const remaining = getTaskAssigneeUids(prev).filter((uid) => uid !== assignee.uid);
                                 return { ...prev, assigneeUids: remaining, assigneeUid: remaining[0] ?? null };
                               })}
+                              disabled={selectedTask.scoreApproved || isSavingDetails}
                               aria-label={`Remove ${assignee.label}`}
                             >
                               x
@@ -2076,6 +2151,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       <UiText id="Status" />
                       <select
                         value={selectedTask.status}
+                        disabled={selectedTask.scoreApproved || isSavingDetails}
                         onChange={(event) =>
                           setSelectedTask((prev) =>
                             prev ? { ...prev, status: event.target.value as TaskStatus } : prev
@@ -2092,6 +2168,8 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                     <label>
                       <UiText id="Priority" />
                       <select
+                        className="task-priority-field"
+                        data-priority={selectedTask.priority}
                         value={selectedTask.priority}
                         onChange={(event) =>
                           setSelectedTask((prev) =>
@@ -2141,6 +2219,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         }
                       />
                   </div>
+                  {error && <p className="error-text" role="alert">{error}</p>}
                   <div className="rte-label">
                     <span className="rte-label-text"><UiText id="Description" /></span>
                     <RichTextEditor
@@ -2166,6 +2245,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   <button
                     type="button"
                     className="danger-btn"
+                    disabled={selectedTask.scoreApproved || isSavingDetails}
                     onClick={() => {
                       void onDeleteTask(selectedTask.id);
                       closeDetailModal();

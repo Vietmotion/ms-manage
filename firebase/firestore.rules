@@ -124,14 +124,51 @@ service cloud.firestore {
         after.get('assigneeUid', null) == newAssignees[0];
     }
 
+    function validTaskScore(value) {
+      return value is int && value >= 1 && value <= 5;
+    }
+
+    function validTaskScoreUpdate(taskId) {
+      let changes = request.resource.data.diff(resource.data).affectedKeys();
+      let previous = resource.data.get('scoreApproved', false);
+      let next = request.resource.data.get('scoreApproved', false);
+      let score = request.resource.data.get('score', null);
+      let after = request.resource.data;
+      let award = /databases/$(database)/documents/taskScoreAwards/$(taskId);
+      return (!changes.hasAny(['score', 'scoreApproved']) &&
+          (!previous || !changes.hasAny(['status', 'assigneeUid', 'assigneeUids']))) ||
+        (isCeo() && next is bool && (score == null || validTaskScore(score)) &&
+          ((next && validTaskScore(score) && after.status == 'done' && resource.data.status != 'canceled' &&
+            after.assigneeUid == resource.data.assigneeUid && validTaskAssignees(after) &&
+            getAfter(award).data.points == score && getAfter(award).data.uid == after.assigneeUid) ||
+          (!next && (!previous || (after.status == 'review' && !existsAfter(award))))));
+    }
+
+    match /taskScoreAwards/{taskId} {
+      allow read: if signedIn();
+      allow create, update: if isCeo() &&
+        request.resource.data.keys().hasOnly(['uid', 'displayName', 'points']) &&
+        request.resource.data.uid is string && request.resource.data.displayName is string &&
+        request.resource.data.displayName.size() <= 160 && validTaskScore(request.resource.data.points) &&
+        getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.scoreApproved == true &&
+        getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.status == 'done' &&
+        getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.score == request.resource.data.points &&
+        getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.assigneeUid == request.resource.data.uid;
+      allow delete: if isCeo() &&
+        getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.scoreApproved == false;
+    }
+
     match /tasks/{taskId} {
       allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
-      allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data);
+      allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data) &&
+        !request.resource.data.keys().hasAny(['score', 'scoreApproved']);
       allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob()) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
-          validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data));
-      allow delete: if hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid');
+          validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)) &&
+        validTaskScoreUpdate(taskId);
+      allow delete: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
+        resource.data.get('scoreApproved', false) == false;
     }
 
     function canManageEmployees() {
