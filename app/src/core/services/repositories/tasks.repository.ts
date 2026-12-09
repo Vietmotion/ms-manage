@@ -12,7 +12,7 @@ import {
   type Unsubscribe
 } from "firebase/firestore";
 import { db } from "../../../firebase/config";
-import type { TaskPriority, TaskRecord, TaskStatus } from "../../types/domain";
+import { taskStatuses, type TaskPriority, type TaskRecord, type TaskStatus } from "../../types/domain";
 import { mapDoc, serverIsoFallback } from "../../utils/firestore-map";
 
 interface CreateTaskInput {
@@ -65,7 +65,7 @@ function mapTaskDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskRecord {
       : (typeof data.assigneeUid === "string" && data.assigneeUid ? [data.assigneeUid] : []),
     reporterUid: data.reporterUid ?? "",
     priority: data.priority ?? "medium",
-    status: data.status ?? "todo",
+    status: taskStatuses.find((status) => status === data.status) ?? "todo",
     dueStartDate: toIsoDate(data.dueStartDate) || toIsoDate(data.dueDate) || null,
     dueEndDate: toIsoDate(data.dueEndDate) || toIsoDate(data.dueDate) || null,
     dueStartTime: typeof data.dueStartTime === "string" ? data.dueStartTime : null,

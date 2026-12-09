@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
 import { canReadHr } from "../../core/types/auth";
@@ -12,9 +13,9 @@ export function HRWorkspace() {
     <div className="stack-gap hr-page">
       {user && (
         <nav className="ms-work-tabs hr-workspace-tabs" aria-label="Quản lý nhân sự">
-          <NavLink to="/hr" end className={tabClass}>Nhân sự</NavLink>
-          <NavLink to="/hr/leave" className={tabClass}>Duyệt phép</NavLink>
-          {(user.role === "admin" || user.accessTeam === "admin") && <NavLink to="/hr/overtime" className={tabClass}>Duyệt OT</NavLink>}
+          <NavLink to="/hr" end className={tabClass}><UiText id="HR" /></NavLink>
+          <NavLink to="/hr/leave" className={tabClass}><UiText id="Leave reviews" /></NavLink>
+          {(user.role === "admin" || user.accessTeam === "admin") && <NavLink to="/hr/overtime" className={tabClass}><UiText id="Overtime reviews" /></NavLink>}
         </nav>
       )}
       <Outlet />

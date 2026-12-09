@@ -1,3 +1,5 @@
+import { CompanySelect, findCompany, useCompanies } from "../jobs/CompanySelect";
+import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -14,8 +16,10 @@ const displayDate = (date: string) => date.split("-").reverse().join("/");
 type Editor = "new" | { contract: OutsourceContract; remove: boolean };
 
 export function OutsourcingPage() {
+  const t = useUiText();
   const { user } = useAuth();
   const canEdit = canManageFinance(user);
+  const catalog = useCompanies("partners");
   const [contracts, setContracts] = useState<OutsourceContract[] | null>(null);
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -64,8 +68,12 @@ export function OutsourcingPage() {
           const date = read(slot + "Date");
           return amount === null && !date ? null : { amount: amount ?? 0, date };
         }
+        const supplier = read("supplier");
+        const partner = findCompany(catalog, supplier);
         await saveOutsource({
-          jobId: read("jobId"), supplier: read("supplier"), signedDate: read("signedDate"), notes: read("notes"),
+          jobId: read("jobId"), supplier: partner?.company ?? supplier,
+          ...(partner ? { supplierTag: partner.id } : current?.supplierTag ? { supplierTag: current.supplierTag } : {}),
+          signedDate: read("signedDate"), notes: read("notes"),
           amount: parseWholeVnd(read("amount")) ?? 0,
           payment1: readPayment("payment1"), payment2: readPayment("payment2"), payment3: readPayment("payment3")
         }, current);
@@ -113,7 +121,7 @@ export function OutsourcingPage() {
         onClick={() => open("new")}>Thêm khoản outsource</button>}
     </header>
     <div className="form-grid finance-filters">
-      <label>Tìm khoản outsource <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+      <label><UiText id="Search outsource contracts" /> <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder="Tên job, mã job hoặc đơn vị outsource" /></label>
       <label>Job <select value={jobFilter} onChange={(event) => setJobFilter(event.target.value)}>
         <option value="">Tất cả job</option>
@@ -132,7 +140,7 @@ export function OutsourcingPage() {
     {notice && <p role="status">{notice}</p>}
     {visible.length ? <div className="hr-scroll"><table className="hr-table">
       <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
-        <th key={id} scope="col">{label}</th>
+        <th key={id} scope="col">{t(label)}</th>
       ))}</tr></thead>
       <tbody>{visible.map((contract) => <tr key={contract.id}>
         <th scope="row">{jobLabel(contract.jobId)}</th>
@@ -159,7 +167,7 @@ export function OutsourcingPage() {
           <label>Job <select name="jobId" defaultValue={current?.jobId ?? ""} required>
             <option value="" disabled>Chọn job</option>{jobs?.map((job) => <option key={job.id} value={job.id}>{jobLabel(job.id)}</option>)}
           </select></label>
-          <label>Đơn vị outsource <input name="supplier" defaultValue={current?.supplier} maxLength={120} required /></label>
+          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current?.supplier} required /></label>
           <div className="ms-work-two">
             <label>Ngày ký hợp đồng <input type="date" name="signedDate" defaultValue={current?.signedDate ?? employmentDate()} required /></label>
             <label>Số tiền sau VAT/PIT <MoneyInput name="amount" amount={current?.amount} required /></label>

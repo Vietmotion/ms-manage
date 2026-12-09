@@ -1,7 +1,8 @@
+import { UiText } from "../../core/components/UiText";
 export const financeNotesLimit = 2000;
 
 export function FinanceNotesInput({ notes }: { notes?: string }) {
-  return <label>Notes <textarea className="auto-grow-notes" name="notes" rows={3}
+  return <label><UiText id="Notes" /> <textarea className="auto-grow-notes" name="notes" rows={3}
     maxLength={financeNotesLimit} defaultValue={notes ?? ""} /></label>;
 }
 

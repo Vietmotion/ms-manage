@@ -1,3 +1,4 @@
+import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -15,6 +16,7 @@ const categories = Object.entries(expenseCategories);
 const methods = Object.entries(expenseMethods);
 
 export function ExpensesPage() {
+  const t = useUiText();
   const { user } = useAuth();
   const canEdit = canManageFinance(user);
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
@@ -91,19 +93,19 @@ export function ExpensesPage() {
   const shown = (id: string) => columnVisibility.isVisible(id) && (id !== "actions" || canEdit);
 
   return <section className="panel stack-gap">
-    <header className="ms-work-heading"><h2>Chi phí</h2>
+    <header className="ms-work-heading"><h2><UiText id="Expenses" /></h2>
       {canEdit && <button type="button" className="primary-btn" disabled={!expenses || busy} onClick={() => open("new")}>Thêm khoản chi</button>}
     </header>
     <div className="form-grid finance-filters">
-      <label>Tìm khoản chi <input type="search" placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      <label>Tháng <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
-      <label>Loại chi <select value={category} onChange={(event) => setCategory(event.target.value)}>
+      <label><UiText id="Search expenses" /> <input type="search" placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <label><UiText id="Month" /> <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
+      <label><UiText id="Expense type" /> <select value={category} onChange={(event) => setCategory(event.target.value)}>
         <option value="">Tất cả loại chi</option>
-        {categories.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {categories.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
       </select></label>
-      <label>Hình thức chi <select value={method} onChange={(event) => setMethod(event.target.value)}>
+      <label><UiText id="Payment method" /> <select value={method} onChange={(event) => setMethod(event.target.value)}>
         <option value="">Tất cả hình thức</option>
-        {methods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {methods.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
       </select></label>
       <ColumnPicker columns={columns.filter(({ id }) => id !== "expense")} visibility={columnVisibility} />
     </div>
@@ -111,7 +113,7 @@ export function ExpensesPage() {
     {notice && <p role="status">{notice}</p>}
     {visible.length ? <div className="hr-scroll"><table className="hr-table">
       <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
-        <th key={id} scope="col">{label}</th>
+        <th key={id} scope="col">{t(label)}</th>
       ))}</tr></thead>
       <tbody>{visible.map((expense) => <tr key={expense.id}>
         {shown("date") && <td>{expense.date.split("-").reverse().join("/")}</td>}
@@ -132,19 +134,19 @@ export function ExpensesPage() {
       <header className="modal-topbar"><h2 id="expense-editor">{removing ? "Xoá khoản chi" : current ? "Sửa khoản chi" : "Thêm khoản chi"}</h2></header>
       <form className="form-grid" onSubmit={submit}>
         {removing && current ? <p>{current.name} · {vnd.format(current.amount)}</p> : <>
-          <label>Tên khoản chi <input name="name" defaultValue={current?.name} maxLength={120} required /></label>
+          <label><UiText id="Expense name" /> <input name="name" defaultValue={current?.name} maxLength={120} required /></label>
           <div className="ms-work-two">
             <label>Ngày chi <input name="date" type="date" defaultValue={current?.date ?? employmentDate()} required /></label>
             <label>Số tiền (VND) <MoneyInput name="amount" amount={current?.amount} required /></label>
           </div>
           <div className="ms-work-two">
-            <label>Loại chi <select name="category" defaultValue={current?.category ?? ""} required>
+            <label><UiText id="Expense type" /> <select name="category" defaultValue={current?.category ?? ""} required>
               <option value="" disabled>Chọn loại chi</option>
-              {categories.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {categories.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
             </select></label>
-            <label>Hình thức chi <select name="method" defaultValue={current?.method ?? ""} required>
+            <label><UiText id="Payment method" /> <select name="method" defaultValue={current?.method ?? ""} required>
               <option value="" disabled>Chọn hình thức chi</option>
-              {methods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {methods.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
             </select></label>
           </div>
           <FinanceNotesInput notes={current?.notes} />

@@ -16,7 +16,8 @@ export interface ProjectRecord {
 }
 
 export type TaskPriority = "low" | "medium" | "high" | "critical";
-export type TaskStatus = "todo" | "in_progress" | "review" | "done" | "blocked";
+export const taskStatuses = ["backlog", "todo", "in_progress", "waiting_on_client", "review", "done", "canceled"] as const;
+export type TaskStatus = typeof taskStatuses[number];
 
 export interface TaskRecord {
   id: string;

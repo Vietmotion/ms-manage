@@ -28,6 +28,13 @@ export function probationEndDate(start: string | null | undefined): string | nul
   return firstOfEndMonth.toISOString().slice(0, 10);
 }
 
+export function employeeStartDate(
+  employee: Pick<EmployeeRecord, "startDate" | "probationStartDate">,
+  legacyProbationDate?: string | null
+): string | null {
+  return (employee.startDate || employee.probationStartDate || legacyProbationDate)?.slice(0, 10) || null;
+}
+
 export function employeePay(
   employee: Pick<EmployeeRecord, "status" | "startDate" | "probationStartDate">,
   officialNetSalaryVnd: number | null | undefined,
@@ -37,7 +44,7 @@ export function employeePay(
   if (employee.status === "resigned" || employee.status === "inactive") {
     return { status: "resigned", netSalaryVnd: 0, probationEnds: null };
   }
-  const trialStart = employee.probationStartDate || probationDate || employee.startDate;
+  const trialStart = employeeStartDate(employee, probationDate);
   const trial = employee.status === "probation" || (employee.status === "active" && !!trialStart);
   if (!trial) return { status: "official", netSalaryVnd: officialNetSalaryVnd ?? null, probationEnds: null };
 

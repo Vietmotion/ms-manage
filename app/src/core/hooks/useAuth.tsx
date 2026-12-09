@@ -7,7 +7,6 @@ import {
 } from "firebase/auth";
 import {
   doc,
-  getDoc,
   onSnapshot,
   serverTimestamp,
   runTransaction
@@ -44,26 +43,6 @@ function buildBaseUser(firebaseUser: User): AppUser {
   };
 }
 
-async function ensureUserProfile(firebaseUser: User) {
-  if (!db) {
-    throw new Error("Firebase Firestore is not configured.");
-  }
-
-  const userRef = doc(db, "users", firebaseUser.uid);
-  const userSnap = await getDoc(userRef);
-
-  if (!userSnap.exists()) {
-    await runTransaction(db, async (transaction) => {
-      if ((await transaction.get(userRef)).exists()) return;
-      transaction.set(userRef, {
-        ...buildBaseUser(firebaseUser), isActive: false, team: null,
-        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-      });
-    });
-  }
-  return userRef;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(firebaseSetup.isConfigured);
@@ -77,42 +56,76 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let generation = 0;
+    let profileTimeout: number | undefined;
     let stopProfile: (() => void) | undefined;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: User | null) => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser: User | null) => {
       const session = ++generation;
+      window.clearTimeout(profileTimeout);
       stopProfile?.();
+      stopProfile = undefined;
       setUser(null);
       setLoading(Boolean(firebaseUser));
       setAuthError(null);
       if (!firebaseUser) return;
-      try {
-        const ref = await ensureUserProfile(firebaseUser);
+
+      const baseUser = buildBaseUser(firebaseUser);
+      const ref = doc(db, "users", firebaseUser.uid);
+      let creatingProfile = false;
+      let sawProfile = false;
+      function profileFailed(error: unknown) {
         if (session !== generation) return;
-        stopProfile = onSnapshot(ref, (snapshot) => {
-          const data = snapshot.data();
-          setUser({
-            ...buildBaseUser(firebaseUser),
-            role: (data?.role as UserRole | undefined) ?? "staff",
-            accessStatus: data ? (data.accessStatus as AccessStatus | undefined) ?? "approved" : "pending",
-            accessTeam: data?.accessTeam as AccessTeam | undefined
-          });
-          setLoading(false);
-        }, () => {
-          setUser(buildBaseUser(firebaseUser));
-          setAuthError("Không tải được trạng thái tài khoản. Hãy đăng xuất và thử lại.");
-          setLoading(false);
-        });
-      } catch (error) {
-        if (session !== generation) return;
-        console.error("Auth bootstrap failed", error);
-        setUser(buildBaseUser(firebaseUser));
-        const message = error instanceof Error ? error.message : "Could not load user profile from Firestore.";
-        setAuthError(message);
+        window.clearTimeout(profileTimeout);
+        console.error("Could not verify Firebase user profile", error);
+        setUser(baseUser);
+        setAuthError("Không kết nối được để kiểm tra quyền. Hãy tải lại trang để thử lại.");
         setLoading(false);
+      }
+
+      profileTimeout = window.setTimeout(() => profileFailed(new Error("Firestore profile lookup timed out")), 12000);
+      try {
+        stopProfile = onSnapshot(ref, { includeMetadataChanges: true }, (snapshot) => {
+          if (session !== generation || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+          const data = snapshot.data();
+          if (!data) {
+            setUser(baseUser);
+            if (sawProfile) {
+              setLoading(false);
+              return;
+            }
+            if (creatingProfile) return;
+            creatingProfile = true;
+            void runTransaction(db, async (transaction) => {
+              if (session !== generation || (await transaction.get(ref)).exists()) return;
+              if (session !== generation) return;
+              transaction.set(ref, {
+                ...baseUser, isActive: false, team: null,
+                createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+              });
+            }).then(() => {
+              if (session !== generation) return;
+              window.clearTimeout(profileTimeout);
+              setLoading(false);
+            }).catch(profileFailed);
+            return;
+          }
+
+          sawProfile = true;
+          window.clearTimeout(profileTimeout);
+          setUser({
+            ...baseUser,
+            role: (data.role as UserRole | undefined) ?? "staff",
+            accessStatus: (data.accessStatus as AccessStatus | undefined) ?? "approved",
+            accessTeam: data.accessTeam as AccessTeam | undefined
+          });
+          setAuthError(null);
+          setLoading(false);
+        }, profileFailed);
+      } catch (error) {
+        profileFailed(error);
       }
     });
 
-    return () => { generation += 1; unsubscribe(); stopProfile?.(); };
+    return () => { generation += 1; window.clearTimeout(profileTimeout); unsubscribe(); stopProfile?.(); };
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {

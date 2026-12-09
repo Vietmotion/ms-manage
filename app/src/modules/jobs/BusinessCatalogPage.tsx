@@ -1,0 +1,134 @@
+import { NameSuggestions } from "./NameSuggestions";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate } from "react-router-dom";
+import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
+import { UiText, useUiText } from "../../core/components/UiText";
+import { useAuth } from "../../core/hooks/useAuth";
+import { saveCompany, subscribeCompanies, type CompanyCatalog, type CompanyFields, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
+import { canReadFinance, isCeo } from "../../core/types/auth";
+import { financeSearchText } from "../finance/finance-search";
+
+export function BusinessCatalogPage({ catalog }: { catalog: CompanyCatalog }) {
+  const { user } = useAuth();
+  if (catalog === "partners" && !canReadFinance(user)) return <Navigate to="/forbidden" replace />;
+  return <CatalogList key={catalog} catalog={catalog} canEdit={isCeo(user)} />;
+}
+
+function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: boolean }) {
+  const [records, setRecords] = useState<CompanyRecord[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
+  const [editor, setEditor] = useState<CompanyRecord | "new" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visibility = useColumnVisibility();
+  const t = useUiText();
+  const isClients = catalog === "clients";
+  const current = editor === "new" ? undefined : editor ?? undefined;
+  const columns: { id: Exclude<keyof CompanyFields, "company">; label: string }[] = [
+    { id: "contact", label: "Tên người liên hệ" },
+    { id: "phone", label: "Số điện thoại" },
+    { id: "email", label: "Email" },
+  ];
+  if (isClients) columns.push({ id: "highlight", label: "Job highlight" }, { id: "referral", label: "Người giới thiệu" });
+  const visible = columns.filter(({ id }) => visibility.isVisible(id));
+  const companies = [...(records ?? [])].sort((a, b) => a.company.localeCompare(b.company, "vi"));
+  const keyword = financeSearchText(search);
+  const rows = companies.filter((record) => (!companyFilter || companyFilter === record.id) &&
+    [record.company, ...columns.map(({ id }) => record[id])].some((value) => financeSearchText(value ?? "").includes(keyword)));
+
+  useEffect(() => subscribeCompanies(catalog, setRecords, (failure) => {
+    setLoadError(failure.code === "permission-denied"
+      ? "Firestore chưa cấp quyền cho danh mục này. Kiểm tra quy tắc đã triển khai và quyền tài khoản."
+      : "Không tải được danh mục. Hãy tải lại trang rồi thử lại.");
+  }), [catalog]);
+  useEffect(() => { if (editor && !dialog.current?.open) dialog.current?.showModal(); }, [editor]);
+
+  function open(record: CompanyRecord | "new") {
+    setError("");
+    setEditor(record);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEdit || busy || loadError) return;
+    const form = new FormData(event.currentTarget);
+    const read = (name: string) => String(form.get(name) ?? "").trim();
+    setBusy(true);
+    setError("");
+    try {
+      await saveCompany(catalog, {
+        company: current?.company ?? read("company"),
+        contact: read("contact"), phone: read("phone"), email: read("email"),
+        highlight: read("highlight"), referral: read("referral"),
+      }, current);
+      dialog.current?.close();
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "";
+      if (message.startsWith("Công ty đã có") || message.startsWith("Kiểm tra tên công ty")) {
+        setError(message);
+      } else {
+        setError("Không lưu được hồ sơ. Hãy tải lại trang rồi thử lại.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel stack-gap">
+    <header className="ms-work-heading">
+      <h2><UiText id={isClients ? "Client catalog" : "Partner catalog"} /></h2>
+      {canEdit && <button type="button" className="primary-btn" disabled={records === null || Boolean(loadError)} onClick={() => open("new")}>
+        {isClients ? "Thêm khách hàng" : "Thêm đối tác"}
+      </button>}
+    </header>
+    <div className="form-grid finance-filters">
+      <label><UiText id={isClients ? "Search clients" : "Search partners"} />
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <label>Công ty <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
+        <option value="">{t("All")}</option>
+        {companies.map((record) => <option key={record.id} value={record.id}>{record.company}</option>)}
+      </select></label>
+      <ColumnPicker columns={columns} visibility={visibility} />
+    </div>
+    {loadError ? <p className="error-text" role="alert">{loadError}</p>
+      : records === null ? <p role="status">{t("Loading catalog…")}</p>
+      : rows.length === 0 ? <p className="muted">{t("No matching entries")}</p>
+      : <div className="hr-scroll"><table className="hr-table">
+        <thead><tr><th scope="col">Công ty</th>
+          {visible.map(({ id, label }) => <th key={id} scope="col">{label}</th>)}
+          {canEdit && <th scope="col"><UiText id="Actions" /></th>}
+        </tr></thead>
+        <tbody>{rows.map((record) => <tr key={record.id}>
+          <th scope="row"><span className="hr-status">{record.company}</span></th>
+          {visible.map(({ id }) => <td key={id}>{record[id] || "—"}</td>)}
+          {canEdit && <td><button type="button" className="ghost-btn" onClick={() => open(record)}><UiText id="Edit" /></button></td>}
+        </tr>)}</tbody>
+      </table></div>}
+    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="company-editor"
+      onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
+      <h2 id="company-editor">{current ? "Chỉnh sửa liên hệ" : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
+      <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
+        {current ? <label>Công ty <input value={current.company} readOnly /></label>
+          : <NameSuggestions name="company" label="Công ty" busy={busy}
+            candidates={companies.map((record) => ({ id: record.id, name: record.company, context: record.contact }))}
+            onPick={(id) => {
+              const record = companies.find((item) => item.id === id);
+              if (record) open(record);
+            }} />}
+        {columns.map(({ id, label }) => <label key={id}>{label}
+          <input name={id} type={id === "email" ? "email" : id === "phone" ? "tel" : "text"}
+            maxLength={500} defaultValue={current?.[id]} />
+        </label>)}
+        {(error || loadError) && <p className="error-text" role="alert">{error || loadError}</p>}
+        <div className="hr-create-actions">
+          <button type="button" className="ghost-btn" disabled={busy} onClick={() => dialog.current?.close()}><UiText id="Cancel" /></button>
+          <button className="primary-btn" disabled={busy || Boolean(loadError)}><UiText id="Save" /></button>
+        </div>
+      </form>
+    </dialog>}
+  </section>;
+}

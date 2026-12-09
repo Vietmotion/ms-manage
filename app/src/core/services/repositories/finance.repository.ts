@@ -19,6 +19,8 @@ export interface FinanceEntry extends FinanceFields {
 export interface FinanceProject {
   jobId: string;
   rewardDate: string | null;
+  invoiceCode?: string;
+  invoiceDate?: string;
   contractVnd: number;
   vatBasisPoints: number;
   outsourceVnd: number;

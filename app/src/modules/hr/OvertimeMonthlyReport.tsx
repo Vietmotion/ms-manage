@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { monthlyOvertime } from "../../core/utils/payroll";
 import type { EmployeeCompensation } from "../../core/services/repositories/employee-profiles.repository";
 import type { OvertimeRequest } from "../../core/services/repositories/employee-work.repository";
@@ -32,7 +33,7 @@ export function OvertimeMonthlyReport({ month, requests, totals, profiles, compe
     <div className="hr-scroll">
       <table className="hr-table" aria-labelledby="ot-final-title">
         <thead><tr>
-          <th scope="col">Nhân sự</th><th scope="col">Phiếu đã duyệt</th><th scope="col">OT đã ghi</th><th scope="col">OT tính tiền</th>
+          <th scope="col"><UiText id="HR" /></th><th scope="col">Phiếu đã duyệt</th><th scope="col">OT đã ghi</th><th scope="col">OT tính tiền</th>
           <th scope="col">Lương giờ</th><th scope="col">Tiền OT tạm tính</th><th scope="col">Đối chiếu</th>
         </tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>

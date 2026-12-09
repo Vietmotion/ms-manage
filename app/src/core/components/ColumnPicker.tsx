@@ -1,3 +1,4 @@
+import { UiText, useUiText } from "./UiText";
 import { useEffect, useRef, useState } from "react";
 
 export function useColumnVisibility(defaultHidden: readonly string[] = []) {
@@ -13,6 +14,7 @@ export function ColumnPicker({ columns, visibility }: {
   columns: readonly { id: string; label: string }[];
   visibility: ReturnType<typeof useColumnVisibility>;
 }) {
+  const t = useUiText();
   const picker = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -29,14 +31,14 @@ export function ColumnPicker({ columns, visibility }: {
 
   return (
     <details ref={picker} className="column-picker">
-      <summary className="ghost-btn">Hiển thị cột</summary>
+      <summary className="ghost-btn"><UiText id="Show columns" /></summary>
       <fieldset>
-        <legend>Các cột trong bảng</legend>
+        <legend><UiText id="Columns in table" /></legend>
         {columns.map(({ id, label }) => (
           <label key={id}>
             <input type="checkbox" checked={visibility.isVisible(id)}
               onChange={(event) => visibility.setVisible(id, event.currentTarget.checked)} />
-            {label}
+            {t(label)}
           </label>
         ))}
       </fieldset>

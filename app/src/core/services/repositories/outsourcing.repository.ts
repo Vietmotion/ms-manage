@@ -8,6 +8,7 @@ export interface OutsourcePayment { amount: number; date: string }
 export interface OutsourceFields extends Record<PaymentSlot, OutsourcePayment | null> {
   jobId: string;
   supplier: string;
+  supplierTag?: string;
   signedDate: string;
   notes?: string;
   amount: number;

@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import { subscribeAnnouncements } from "../../core/services/repositories/announcements.repository";
@@ -87,7 +88,7 @@ export function MainboardPage() {
   return (
     <div className="stack-gap">
       <div className="panel">
-        <h2>Mighty-Mainboard</h2>
+        <h2><UiText id="Mighty-Mainboard" /></h2>
         <p>Important info and latest team updates.</p>
       </div>
 
@@ -110,7 +111,7 @@ export function MainboardPage() {
               <p>{importantStats.dueToday}</p>
             </article>
             <article className="list-item">
-              <h4>Overdue</h4>
+              <h4><UiText id="Overdue" /></h4>
               <p>{importantStats.overdue}</p>
             </article>
             <article className="list-item">

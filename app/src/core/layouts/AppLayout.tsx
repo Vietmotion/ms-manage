@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { UiLanguageContext, UiText, type UiLanguage, type UiMessage } from "../components/UiText";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { subscribePendingAccess } from "../services/repositories/access.repository";
 import { canReadFinance, canReadHr, isCeo } from "../types/auth";
 
-const navItems = [
+const navItems: { to: string; label: UiMessage; canView?: typeof canReadHr }[] = [
   { to: "/projects", label: "Mighty-Mainboard" },
   { to: "/todos", label: "Mighty-Tasks" },
   { to: "/my-tasks", label: "My Task" },
-  { to: "/my-work", label: "Dashboard của tôi" },
+  { to: "/my-work", label: "My Dashboard" },
   { to: "/hr", label: "HR", canView: canReadHr },
   { to: "/finance", label: "Finance", canView: canReadFinance },
 ];
@@ -18,6 +19,7 @@ type ThemeTone = "ocean" | "mint" | "sky" | "sunset" | "violet";
 
 interface AppSettings {
   themeMode: ThemeMode;
+  language: UiLanguage;
   themeTone: ThemeTone;
   compactDensity: boolean;
   reducedMotion: boolean;
@@ -28,6 +30,7 @@ const settingsStorageKey = "ms-app-settings-v1";
 
 const defaultSettings: AppSettings = {
   themeMode: "light",
+  language: "en",
   themeTone: "ocean",
   compactDensity: false,
   reducedMotion: false,
@@ -44,6 +47,7 @@ function readStoredSettings(): AppSettings {
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       themeMode: parsed.themeMode === "dark" ? "dark" : "light",
+      language: parsed.language === "vi" ? "vi" : "en",
       themeTone:
         parsed.themeTone === "mint" ||
         parsed.themeTone === "sky" ||
@@ -75,6 +79,19 @@ function resolveAvatarUrl(photoURL: string | null | undefined, email: string | u
 
 export function AppLayout() {
   const { user, logout } = useAuth();
+  const profileMenu = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function closeOnOutsideClick(event: PointerEvent) {
+      const menu = profileMenu.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsideClick, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick, true);
+  }, []);
   const ceo = isCeo(user);
   const [pendingAccess, setPendingAccess] = useState(0);
   useEffect(() => {
@@ -91,6 +108,7 @@ export function AppLayout() {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.lang = settings.language;
     root.setAttribute("data-theme-mode", settings.themeMode);
     root.setAttribute("data-theme-tone", settings.themeTone);
 
@@ -118,12 +136,13 @@ export function AppLayout() {
   }, [profileAvatarUrl]);
 
   return (
-    <div className="app-shell">
+    <UiLanguageContext.Provider value={settings.language}>
+    <div className="app-shell" translate="no">
       <aside className="sidebar">
         <Link to="/projects" className="brand">
           Mighty Stone
         </Link>
-        <p className="role-badge">Role: {user?.role}</p>
+        <p className="role-badge"><UiText id="Role" />: {user?.role}</p>
         <nav className="main-nav">
           {navItems.filter((item) => !item.canView || item.canView(user)).map((item) => (
             <NavLink
@@ -133,20 +152,34 @@ export function AppLayout() {
                 isActive ? "nav-link nav-link-active" : "nav-link"
               }
             >
-              {item.label}
+              <UiText id={item.label} />
             </NavLink>
           ))}
         </nav>
         <div className="sidebar-bottom-actions">
+          <div className="sidebar-quick-settings">
+            <button type="button" className="sidebar-settings-btn" aria-pressed={settings.themeMode === "dark"}
+              aria-label={settings.language === "vi" ? "Chế độ tối" : "Dark mode"}
+              onClick={() => setSettings((previous) => ({ ...previous, themeMode: previous.themeMode === "dark" ? "light" : "dark" }))}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {settings.themeMode === "dark"
+                  ? <path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z" />
+                  : <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>}
+              </svg>
+            </button>
+            <button type="button" className="sidebar-settings-btn" aria-pressed={settings.language === "vi"}
+              aria-label={settings.language === "vi" ? "Dùng tiếng Việt" : "Use Vietnamese"}
+              onClick={() => setSettings((previous) => ({ ...previous, language: previous.language === "vi" ? "en" : "vi" }))}>
+              {settings.language === "vi" ? "VN" : "EN"}
+            </button>
+          </div>
           <button
             type="button"
             className="sidebar-settings-btn"
             onClick={() => setIsSettingsOpen(true)}
           >
-            Settings
-          </button>
-          <button type="button" className="ghost-btn" onClick={() => void logout()}>
-            Sign out
+            <UiText id="Settings" />
           </button>
         </div>
       </aside>
@@ -163,19 +196,28 @@ export function AppLayout() {
                 <span>{user?.displayName}</span>
                 <span>{user?.email}</span>
               </div>
-              <span className="profile-mini-avatar" aria-hidden="true">
-                {profileAvatarUrl && !isProfileAvatarBroken ? (
-                  <img
-                    src={profileAvatarUrl}
-                    alt=""
-                    className="profile-mini-avatar-img"
-                    referrerPolicy="no-referrer"
-                    onError={() => setIsProfileAvatarBroken(true)}
-                  />
-                ) : (
-                  profileInitial
-                )}
-              </span>
+              <details ref={profileMenu} className="profile-menu" onKeyDown={(event) => {
+                if (event.key !== "Escape" || !event.currentTarget.open) return;
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }}>
+                <summary className="profile-mini-avatar" aria-label={settings.language === "vi" ? "Menu tài khoản" : "Account menu"}>
+                  {profileAvatarUrl && !isProfileAvatarBroken ? (
+                    <img
+                      src={profileAvatarUrl}
+                      alt=""
+                      className="profile-mini-avatar-img"
+                      referrerPolicy="no-referrer"
+                      onError={() => setIsProfileAvatarBroken(true)}
+                    />
+                  ) : (
+                    profileInitial
+                  )}
+                </summary>
+                <div className="profile-menu-panel">
+                  <button type="button" className="ghost-btn" onClick={() => void logout()}><UiText id="Sign out" /></button>
+                </div>
+              </details>
             </div>
           </div>
         </header>
@@ -195,16 +237,16 @@ export function AppLayout() {
         >
           <div className="modal-content settings-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-topbar">
-              <h2>Settings</h2>
+              <h2><UiText id="Settings" /></h2>
               <button type="button" className="modal-close-btn" onClick={() => setIsSettingsOpen(false)}>
-                Close
+                <UiText id="Close" />
               </button>
             </div>
 
             <section className="settings-group">
-              <h3>Important Preferences</h3>
+              <h3><UiText id="Important Preferences" /></h3>
               <label className="settings-row">
-                <span>Compact UI density</span>
+                <span><UiText id="Compact UI density" /></span>
                 <input
                   type="checkbox"
                   checked={settings.compactDensity}
@@ -217,7 +259,7 @@ export function AppLayout() {
                 />
               </label>
               <label className="settings-row">
-                <span>Reduce motion</span>
+                <span><UiText id="Reduce motion" /></span>
                 <input
                   type="checkbox"
                   checked={settings.reducedMotion}
@@ -230,7 +272,7 @@ export function AppLayout() {
                 />
               </label>
               <label className="settings-row">
-                <span>Glass effect</span>
+                <span><UiText id="Glass effect" /></span>
                 <input
                   type="checkbox"
                   checked={settings.glassEffect}
@@ -245,21 +287,21 @@ export function AppLayout() {
             </section>
 
             <section className="settings-group">
-              <h3>Theme</h3>
+              <h3><UiText id="Theme" /></h3>
               <div className="settings-theme-mode">
                 <button
                   type="button"
                   className={settings.themeMode === "light" ? "settings-chip settings-chip-active" : "settings-chip"}
                   onClick={() => setSettings((prev) => ({ ...prev, themeMode: "light" }))}
                 >
-                  Light
+                  <UiText id="Light" />
                 </button>
                 <button
                   type="button"
                   className={settings.themeMode === "dark" ? "settings-chip settings-chip-active" : "settings-chip"}
                   onClick={() => setSettings((prev) => ({ ...prev, themeMode: "dark" }))}
                 >
-                  Dark
+                  <UiText id="Dark" />
                 </button>
               </div>
 
@@ -285,6 +327,7 @@ export function AppLayout() {
         </div>
       )}
     </div>
+    </UiLanguageContext.Provider>
   );
 }
 

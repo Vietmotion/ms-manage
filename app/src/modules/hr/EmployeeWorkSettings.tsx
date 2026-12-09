@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useState, type FormEvent } from "react";
 import type { EmployeeRecord, LeaveRequestRecord } from "../../core/types/domain";
 import { employmentDate } from "../../core/utils/employee-pay";
@@ -39,7 +40,7 @@ export function EmployeeWorkSettings({ employee, canLink, leaves }: {
       <label>Email Google dùng để đăng nhập <input name="email" type="email" required /></label>
       <button className="ghost-btn" disabled={busy}>Liên kết tài khoản</button>
     </form>}
-    {balance && <p>Phép năm {year}: <strong>{balance.remaining} / {balance.allowance} ngày còn lại</strong>
+    {balance && <p><UiText id="Annual leave" /> {year}: <strong>{balance.remaining} / {balance.allowance} ngày còn lại</strong>
       {" · "}{balance.used} ngày đã dùng{" · "}{balance.pending} ngày chờ duyệt</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}

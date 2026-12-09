@@ -12,6 +12,7 @@ import { MyWorkPage } from "../modules/hr/MyWorkPage";
 import { OvertimePage } from "../modules/hr/OvertimePage";
 import { LeaveReviewPage } from "../modules/hr/LeaveReviewPage";
 
+import { BusinessCatalogPage } from "../modules/jobs/BusinessCatalogPage";
 import { JobsPage } from "../modules/jobs/JobsPage";
 import { FinancePage, FinanceWorkspace } from "../modules/finance/FinancePage";
 import { OutsourcingPage } from "../modules/finance/OutsourcingPage";
@@ -68,6 +69,8 @@ export function AppRoutes() {
         <Route path="/my-work" element={<WorkWorkspace />}>
           <Route index element={<MyWorkPage />} />
           <Route path="jobs" element={<JobsPage />} />
+          <Route path="clients" element={<BusinessCatalogPage catalog="clients" />} />
+          <Route path="partners" element={<BusinessCatalogPage catalog="partners" />} />
           <Route path="access" element={<LoginManagementPage />} />
         </Route>
         <Route path="/jobs" element={<Navigate to="/my-work/jobs" replace />} />

@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { requiredWorkMinutes, standardWorkdays } from "../../core/utils/employee-work";
 import { MoneyInput } from "../../core/components/MoneyInput";
@@ -10,7 +11,7 @@ import { employeeDate, monthlySalary } from "./employee-csv";
 
 import { normalizeEmployeeEmails } from "./employee-email";
 
-import { employeePay, employmentDate, employmentStatusLabels, probationEndDate } from "../../core/utils/employee-pay";
+import { employeePay, employeeStartDate, employmentDate, employmentStatusLabels } from "../../core/utils/employee-pay";
 
 import { buildEmployeeCode, isChiefExecutive, isShortEmployeeCode, nextEmployeeCodeNumber } from "../../core/utils/employee-code";
 
@@ -26,14 +27,13 @@ const officialLabels: Record<keyof OfficialEmployeeProfile, string> = {
   remarks: "Ghi chú", notes: "Note", overtimeNote: "Cách tính OT"
 };
 const personalFields = ["birthDate", "identityNumber", "taxCode", "socialInsuranceNumber", "insuranceBook"] as const;
-const contractFields = ["contractDate", "endDate"] as const;
-const payrollFields = ["sourcePeriod", "unlabeledPayVnd"] as const;
-const editableKeys = [...personalFields, ...contractFields, ...payrollFields, "probationDate"] as const;
+const contractFields = ["contractDate"] as const;
+const payrollFields = ["sourcePeriod"] as const;
+const editableKeys = [...personalFields, ...contractFields, ...payrollFields, "endDate"] as const;
 
 function combinedNote(profile?: OfficialEmployeeProfile) {
   return [...new Set([profile?.notes?.trim(), profile?.remarks?.trim()].filter(Boolean))].join("\n\n");
 }
-const officialMoney = new Set<keyof OfficialEmployeeProfile>(["unlabeledPayVnd", "dailyPayVnd", "hourlyPayVnd"]);
 const officialDates = new Set<keyof OfficialEmployeeProfile>(["birthDate", "probationDate", "contractDate", "endDate"]);
 
 const vnd = new Intl.NumberFormat("vi-VN");
@@ -78,7 +78,7 @@ function JobTitleBadge({ title }: { title: string }) {
   const jobTitle = matchEmployeeJobTitle(title);
   if (!title) return <>—</>;
   const color = jobTitle ? jobTitleColors[jobTitle] : "neutral";
-  return <span className={`hr-job-title hr-job-title-${color}`}>{jobTitle || title}</span>;
+  return <span translate="no" className={`hr-job-title hr-job-title-${color}`}>{jobTitle || title}</span>;
 }
 
 function ProfileSection({ title, fields }: { title: string; fields: [string, ReactNode][] }) {
@@ -131,14 +131,14 @@ function EmployeeProfile({
     return () => element?.close();
   }, []);
   const official = canViewCompensation ? compensation?.officialProfile : undefined;
+  const startDate = employeeStartDate(employee, official?.probationDate);
   const pay = employeePay(employee, compensation?.monthlySalaryVnd, official?.probationDate, currentDate);
 
   function fieldsFor(keys: (keyof OfficialEmployeeProfile)[]): [string, ReactNode][] {
     return keys.flatMap((key) => {
       const value = official?.[key];
       if (value == null || value === "") return [];
-      return [[officialLabels[key], officialMoney.has(key) ? payLabel(Number(value)) :
-        officialDates.has(key) ? dateLabel(String(value)) : value]];
+      return [[officialLabels[key], officialDates.has(key) ? dateLabel(String(value)) : value]];
     });
   }
   const note = combinedNote(official);
@@ -149,8 +149,8 @@ function EmployeeProfile({
 
   return (
     <dialog ref={dialog} className="hr-profile" aria-labelledby="hr-profile-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
+      onClose={(event) => { if (!event.currentTarget.open) onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div className="hr-profile-content">
         <header className="hr-profile-header">
           <div>
@@ -159,19 +159,18 @@ function EmployeeProfile({
           </div>
           <div className="hr-profile-actions">
             {action}
-            <button type="button" className="ghost-btn" aria-label="Đóng hồ sơ" onClick={onClose}>Đóng</button>
+            <form method="dialog">
+              <button type="submit" className="ghost-btn" aria-label="Đóng hồ sơ"><UiText id="Close" /></button>
+            </form>
           </div>
         </header>
         <div className="hr-profile-grid">
           <ProfileSection title="Công việc và hợp đồng" fields={[
             ["Chức danh", <JobTitleBadge title={employee.jobTitle} />],
-            ["Ngày vào làm", dateLabel(employee.startDate)],
-            ["Thâm niên", tenure(employee.startDate, official?.endDate || currentDate)],
+            ["Ngày vào làm", dateLabel(startDate)],
+            ["Thâm niên", tenure(startDate, official?.endDate || currentDate)],
             ...(daysOff === undefined ? [] : [["Ngày nghỉ đã duyệt trong tháng", daysOff] as [string, number]]),
-            ...((employee.probationStartDate || official?.probationDate) ? [
-              ["Ngày bắt đầu thử việc", dateLabel(employee.probationStartDate || official?.probationDate)] as [string, string]
-            ] : []),
-            ...fieldsFor(["contractDate", "endDate"]),
+            ...fieldsFor(pay.status === "resigned" ? ["contractDate", "endDate"] : ["contractDate"]),
             ...(pay.probationEnds ? [["Chính thức từ", dateLabel(pay.probationEnds)] as [string, string]] : [])
           ]} />
           <ProfileSection title="Liên hệ và hồ sơ cá nhân" fields={[
@@ -220,6 +219,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
   const [currentDate, setCurrentDate] = useState(employmentDate);
   const [month, setMonth] = useState(() => employmentDate().slice(0, 7));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editStatus, setEditStatus] = useState<EmploymentStatus>("official");
   const [edited, setEdited] = useState<{ profile: EmployeeRecord; salary: number | null; compensation?: EmployeeCompensation; canEditPrivateFields: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -252,7 +252,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       [row.employeeCode, ...(row.employeeCodeAliases ?? []), row.fullName, row.email, row.jobTitle, matchEmployeeJobTitle(row.jobTitle)].some((value) => value.toLowerCase().includes(keyword));
   }).sort((a, b) => {
     if (sort === "salary" && canViewPay) return (payByEmployee[b.id].netSalaryVnd ?? -1) - (payByEmployee[a.id].netSalaryVnd ?? -1);
-    if (sort === "tenure") return (a.startDate ?? "\uffff").localeCompare(b.startDate ?? "\uffff");
+    if (sort === "tenure") return (employeeStartDate(a, compensation[a.id]?.officialProfile?.probationDate) ?? "\uffff").localeCompare(employeeStartDate(b, compensation[b.id]?.officialProfile?.probationDate) ?? "\uffff");
     if (sort === "leave" && canViewPay && leaveReady) return (days.get(b.id)?.size ?? 0) - (days.get(a.id)?.size ?? 0);
     return a.fullName.localeCompare(b.fullName, "vi");
   });
@@ -300,9 +300,8 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
     const value = edited?.compensation?.officialProfile?.[key];
     return (
       <label key={key}>{officialLabels[key]}
-        {key === "unlabeledPayVnd" ? <MoneyInput name={key} amount={value as number | undefined} />
-          : <input name={key} type={officialDates.has(key) ? "date" : key === "sourcePeriod" ? "month" : "text"}
-              defaultValue={value ?? ""} />}
+        <input name={key} type={officialDates.has(key) ? "date" : key === "sourcePeriod" ? "month" : "text"}
+              defaultValue={value ?? ""} />
       </label>
     );
   }
@@ -311,6 +310,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
     if (!canEdit || busy) return;
     setError("");
     setNotice("");
+    setEditStatus(payByEmployee[profile.id].status);
     setEdited({
       profile,
       salary: salaryReady ? compensation[profile.id]?.monthlySalaryVnd ?? null : null,
@@ -327,23 +327,29 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
     try {
       const fullName = value("fullName");
       if (!fullName) throw new Error("Full name is required.");
+      const jobTitle = employeeJobTitles.find((title) => title === value("jobTitle"));
+      if (!jobTitle) throw new Error("Chọn chức danh trong danh mục.");
       const rawEmail = value("email");
       const email = rawEmail === edited.profile.email.trim() ? edited.profile.email : normalizeEmployeeEmails(rawEmail);
       const salary = edited.canEditPrivateFields ? monthlySalary(value("salary")) : edited.salary;
       const details = edited.compensation?.officialProfile;
-      const nextStatus = value("status") as EmploymentStatus;
+      const displayedStatus = payByEmployee[edited.profile.id].status;
+      const nextStatus = editStatus === displayedStatus ? edited.profile.status : editStatus;
       const startDate = employeeDate(value("startDate")) || null;
-      const probationDate = employeeDate(value("probationDate"));
-      const originalProbationDate = (edited.profile.probationStartDate || details?.probationDate || "").slice(0, 10);
-      const probationChanged = edited.profile.status !== "probation" ||
-        (edited.profile.startDate?.slice(0, 10) || null) !== startDate || originalProbationDate !== probationDate;
-      if (nextStatus === "probation" && probationChanged && !probationEndDate(probationDate || startDate)) {
-        throw new Error("Nhập ngày bắt đầu thử việc hoặc ngày vào làm để tính đủ 2 tháng thử việc.");
+      const previousStart = employeeStartDate(edited.profile, details?.probationDate);
+      const hadProbation = Boolean(edited.profile.probationStartDate || details?.probationDate) ||
+        edited.profile.status === "probation" || edited.profile.status === "active";
+      if (nextStatus === "probation" && !startDate &&
+          (nextStatus !== edited.profile.status || previousStart !== startDate)) {
+        throw new Error("Nhập ngày vào làm để tính 2 tháng thử việc.");
+      }
+      const endDate = employeeDate(value("endDate"));
+      if (editStatus === "resigned" && startDate && endDate && endDate < startDate) {
+        throw new Error("Ngày kết thúc phải từ ngày vào làm trở đi.");
       }
       const officialProfile: OfficialEmployeeProfile = Object.fromEntries(editableKeys.filter((key) => edited.canEditPrivateFields && form.has(key)).flatMap((key) => {
         const input = value(key);
-        const next = officialMoney.has(key) ? monthlySalary(input) :
-          officialDates.has(key) ? employeeDate(input) : input;
+        const next = officialDates.has(key) ? employeeDate(input) : input;
         return (details?.[key] ?? "") === (next ?? "") ? [] : [[key, next]];
       }));
       const changedToResigned = nextStatus === "resigned" &&
@@ -351,7 +357,12 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       if (changedToResigned && !edited.canEditPrivateFields) {
         throw new Error("Mở lại hồ sơ sau khi dữ liệu lương tải xong để ghi ngày nghỉ việc.");
       }
-      if (changedToResigned && !value("endDate")) officialProfile.endDate = currentDate;
+      if (changedToResigned && !endDate) {
+        if (startDate && currentDate < startDate) throw new Error("Ngày kết thúc phải từ ngày vào làm trở đi.");
+        officialProfile.endDate = currentDate;
+      }
+      if (editStatus !== "resigned" && edited.canEditPrivateFields && details?.endDate) officialProfile.endDate = "";
+      if (edited.canEditPrivateFields && details?.probationDate && !startDate) officialProfile.probationDate = "";
       const note = value("notes");
       if (edited.canEditPrivateFields && note !== combinedNote(details)) {
         officialProfile.notes = note;
@@ -367,9 +378,9 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
         fields: {
           employeeCode: edited.profile.employeeCode, fullName, email,
           companyEmail: value("companyEmail"),
-          phone: value("phone") || null, jobTitle: value("jobTitle") || edited.profile.jobTitle,
+          phone: value("phone") || null, jobTitle,
           startDate,
-          probationStartDate: probationDate || null,
+          probationStartDate: hadProbation || nextStatus === "probation" ? startDate : null,
           status: nextStatus
         }
       }], "Đã lưu hồ sơ nhân sự.");
@@ -385,9 +396,9 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
     { id: "status", label: "Trạng thái", cell: (row) => (
       <span className={`hr-status hr-status-${payByEmployee[row.id].status}`}>{employmentStatusLabels[payByEmployee[row.id].status]}</span>
     ) },
-    { id: "start", label: "Ngày vào làm", cell: (row) => dateLabel(row.startDate) },
+    { id: "start", label: "Ngày vào làm", cell: (row) => dateLabel(employeeStartDate(row, compensation[row.id]?.officialProfile?.probationDate)) },
     { id: "tenure", label: "Thâm niên", cell: (row) => (
-      payByEmployee[row.id].status !== "resigned" ? tenure(row.startDate, currentDate) : "—"
+      payByEmployee[row.id].status !== "resigned" ? tenure(employeeStartDate(row, compensation[row.id]?.officialProfile?.probationDate), currentDate) : "—"
     ) },
   ];
   if (canViewPay) columns.push(
@@ -406,7 +417,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
   return (
     <section className="panel stack-gap hr-directory">
       <div className="hr-directory-toolbar">
-        <h2>Danh sách nhân sự</h2>
+        <h2><UiText id="Employees" /></h2>
         {canEdit && (
           <div className="hr-directory-actions">
             {hasLegacyCodes &&
@@ -414,7 +425,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
               onClick={updateEmployeeCodes}>Cập nhật mã nhân viên</button>}
 
             <button type="button" className="primary-btn" disabled={loading || busy || hasLegacyCodes}
-              onClick={onAdd}>Thêm nhân sự</button>
+              onClick={onAdd}><UiText id="Add employee" /></button>
           </div>
         )}
       </div>
@@ -422,13 +433,13 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       {notice && !selected && <p role="status">{notice}</p>}
       {!selected && !edited && error && <p className="error-text" role="alert">{error}</p>}
       <div className="inline-actions hr-filters">
-        <label>Tìm nhân viên <input placeholder="Tên, mã hoặc chức danh" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label>Trạng thái <select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">Tất cả</option>
+        <label><UiText id="Search employee" /> <input placeholder="Tên, mã hoặc chức danh" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label><UiText id="Status" /> <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value=""><UiText id="All" /></option>
           {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        {canViewPay && <label>Tháng xem ngày nghỉ <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>}
-        <label>Sắp xếp <select value={sort} onChange={(event) => setSort(event.target.value)}>
+        {canViewPay && <label><UiText id="Leave month" /> <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>}
+        <label><UiText id="Sort" /> <select value={sort} onChange={(event) => setSort(event.target.value)}>
           <option value="name">Họ tên A–Z</option>
           {canViewPay && <option value="salary">Lương áp dụng cao trước</option>}
           <option value="tenure">Ngày vào làm sớm trước</option>
@@ -439,11 +450,11 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       <div className="hr-table-shell hr-scroll" role="region" aria-label="Bảng danh sách nhân sự" tabIndex={0}>
         <table className="hr-table hr-directory-table" style={{ minWidth: (visibleColumns.length + (canEdit ? 2 : 1)) * 100 }}>
           <thead><tr>
-            <th scope="col">Họ và tên</th>
+            <th scope="col"><UiText id="Full name" /></th>
             {visibleColumns.map(({ id, label, numeric }) => (
               <th key={id} scope="col" className={numeric ? "hr-number" : undefined}>{label}</th>
             ))}
-            {canEdit && <th scope="col">Thao tác</th>}
+            {canEdit && <th scope="col"><UiText id="Actions" /></th>}
           </tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td className="hr-empty" colSpan={visibleColumns.length + (canEdit ? 2 : 1)}>
@@ -483,15 +494,15 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
         <EmployeeEditorDialog key={edited.profile.id} onCancel={() => { if (!busy) setEdited(null); }}>
           <form className="hr-profile-editor" onSubmit={saveEditor}>
             <header className="modal-topbar">
-              <h3 id="hr-editor-title">Chỉnh sửa hồ sơ</h3>
+              <h3 id="hr-editor-title"><UiText id="Edit employee" /></h3>
               <button type="button" className="modal-close-btn" aria-label="Đóng chỉnh sửa hồ sơ"
                 disabled={busy} onClick={() => setEdited(null)}>×</button>
             </header>
             {error && <p className="error-text" role="alert">{error}</p>}
             <fieldset className="hr-editor-section">
-              <legend>Thông tin cơ bản và liên hệ</legend>
+              <legend><UiText id="Personal information and contact" /></legend>
               <div className="form-grid hr-editor-fields">
-                <label>Họ và tên <input name="fullName" defaultValue={edited.profile.fullName} required /></label>
+                <label><UiText id="Full name" /> <input name="fullName" defaultValue={edited.profile.fullName} required /></label>
                 <label>Email cá nhân <input name="email" inputMode="email" autoCapitalize="none" spellCheck={false}
                   defaultValue={edited.profile.email} /></label>
                 <label>Email công ty <input name="companyEmail" type="email" autoCapitalize="none" spellCheck={false}
@@ -500,30 +511,29 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
               </div>
             </fieldset>
             <fieldset className="hr-editor-section">
-              <legend>Công việc và hợp đồng</legend>
+              <legend><UiText id="Work and contract" /></legend>
               <div className="form-grid hr-editor-fields">
-                <label>Chức danh
-                  <select name="jobTitle" translate="no" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)}>
-                    <option value="">{edited.profile.jobTitle || "Chọn chức danh"}</option>
+                <label><UiText id="Job title" />
+                  <select name="jobTitle" translate="no" defaultValue={matchEmployeeJobTitle(edited.profile.jobTitle)} required>
+                    <option value="" disabled>Chọn chức danh</option>
                     {employeeJobTitles.map((title) => <option key={title} value={title}>{title}</option>)}
                   </select>
                 </label>
-                <label>Trạng thái <select name="status" defaultValue={edited.profile.status === "probation"
-                  ? "probation" : payByEmployee[edited.profile.id].status}>
+                <label><UiText id="Status" /> <select name="status" value={editStatus} onChange={(event) => setEditStatus(event.target.value as EmploymentStatus)}>
                   {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select></label>
-                <label>Ngày vào làm <input name="startDate" type="date" defaultValue={edited.profile.startDate?.slice(0, 10)} /></label>
-                <label>Ngày bắt đầu thử việc <input name="probationDate" type="date" defaultValue={(edited.profile.probationStartDate || edited.compensation?.officialProfile?.probationDate || "").slice(0, 10)} /></label>
+                <label><UiText id="Start date" /> <input name="startDate" type="date" defaultValue={employeeStartDate(edited.profile, edited.compensation?.officialProfile?.probationDate) ?? ""} /></label>
                 {edited.canEditPrivateFields && contractFields.map(renderOfficialField)}
+                {edited.canEditPrivateFields && editStatus === "resigned" && renderOfficialField("endDate")}
               </div>
             </fieldset>
             {edited.canEditPrivateFields ? <>
               <fieldset className="hr-editor-section">
-                <legend>Hồ sơ cá nhân và bảo hiểm</legend>
+                <legend><UiText id="Personal records and insurance" /></legend>
                 <div className="form-grid hr-editor-fields">{personalFields.map(renderOfficialField)}</div>
               </fieldset>
               <fieldset className="hr-editor-section">
-                <legend>Thông tin lương</legend>
+                <legend><UiText id="Compensation" /></legend>
                 <div className="form-grid hr-editor-fields">
                   <label>Lương net chính thức (VND) <MoneyInput name="salary" amount={edited.salary} /></label>
                   <label>Áp dụng mức lương mới từ <input name="salaryEffectiveDate" type="date" defaultValue={currentDate} max={currentDate} /></label>
@@ -536,7 +546,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
               </div>
             </> : <p className="muted">Dữ liệu lương và hồ sơ riêng chưa tải. Bạn có thể lưu thông tin cơ bản.</p>}
             <div className="inline-actions">
-              <button className="primary-btn" disabled={busy}>Lưu thay đổi</button>
+              <button className="primary-btn" disabled={busy}><UiText id="Save changes" /></button>
               <button type="button" className="ghost-btn" disabled={busy} onClick={() => setEdited(null)}>Hủy chỉnh sửa</button>
               <button type="button" className="danger-btn" disabled={busy} onClick={() => {
                 if (window.confirm(`Delete the profile for ${edited.profile.fullName}?`)) {

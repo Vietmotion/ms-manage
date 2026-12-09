@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { hrQueryRole } from "../../core/types/auth";
@@ -76,7 +77,7 @@ export function OvertimePage() {
   return <section className="panel stack-gap hr-page">
     <section className="stack-gap" aria-labelledby="ot-final-title">
       <header className="ms-work-heading">
-        <h2 id="ot-final-title">Bảng OT tháng · Đã duyệt</h2>
+        <h2 id="ot-final-title"><UiText id="Monthly approved overtime" /></h2>
         <label>Tháng OT <input type="month" value={month} onChange={(event) => {
           if (event.target.value) setMonth(event.target.value);
         }} /></label>
@@ -86,10 +87,10 @@ export function OvertimePage() {
         : <OvertimeMonthlyReport month={month} requests={requests} totals={totals} profiles={profiles} compensation={compensation}
             onViewRequests={(id) => { setEmployeeFilter(id); setStatus("approved"); }} />}
     </section>
-    <header className="ms-work-heading"><div><h2 id="ot-requests">Danh sách phiếu OT</h2>
+    <header className="ms-work-heading"><div><h2 id="ot-requests"><UiText id="Overtime requests" /></h2>
       <p className="muted">Hiển thị {visible.length}/{requests.length} phiếu · {requests.filter((request) => request.status === "pending").length} chờ duyệt</p></div>
-      <label>Trạng thái <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
-        <option value="all">Tất cả</option>{Object.entries(overtimeStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      <label><UiText id="Status" /> <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
+        <option value="all"><UiText id="All" /></option>{Object.entries(overtimeStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </header>
     {employeeFilter && <div className="inline-actions">
@@ -115,7 +116,7 @@ export function OvertimePage() {
             <span className="ghost-btn ot-request-collapse">Thu gọn</span>
           </summary>
           <div className="ot-request-details">
-            <p><strong>Trạng thái</strong> · {overtimeStatuses[request.status]}</p>
+            <p><strong><UiText id="Status" /></strong> · {overtimeStatuses[request.status]}</p>
             {request.jobId && <p><strong>Mã job</strong> · {jobDisplayId(job ?? request.jobId)}</p>}
             {pay && <p>Giờ làm đã báo cáo {durationLabel(pay.worked)} · <strong>OT tính tiền {durationLabel(pay.eligible)}</strong>
               {pay.deducted > 0 && ` · Trừ ${durationLabel(pay.deducted)} bù giờ làm thiếu`}</p>}
@@ -127,7 +128,7 @@ export function OvertimePage() {
             {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
               <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
               <div className="inline-actions">
-                <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt OT</button>
+                <button name="decision" value="approved" className="primary-btn" disabled={submitting}><UiText id="Overtime reviews" /></button>
                 <button name="decision" value="clarification" className="ghost-btn" disabled={submitting}>Yêu cầu giải trình</button>
                 <button name="decision" value="rejected" className="ghost-btn" disabled={submitting}>Từ chối</button>
               </div>

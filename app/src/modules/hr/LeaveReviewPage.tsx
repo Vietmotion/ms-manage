@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useState } from "react";
 import { hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -45,11 +46,11 @@ export function LeaveReviewPage() {
   const visible = requests?.filter((request) => filter === "all" || request.status === filter) ?? [];
   return <section className="panel stack-gap">
     <header className="ms-work-heading">
-      <div><h2>Duyệt phép</h2>
+      <div><h2><UiText id="Leave reviews" /></h2>
         {requests && <p className="muted">{requests.filter((request) => request.status === "pending").length} đơn chờ duyệt</p>}
       </div>
-      <label>Trạng thái <select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
-        <option value="all">Tất cả</option>
+      <label><UiText id="Status" /> <select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
+        <option value="all"><UiText id="All" /></option>
         {Object.entries(leaveStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </header>

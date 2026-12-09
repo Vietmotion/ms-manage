@@ -108,11 +108,29 @@ service cloud.firestore {
       return jobId == null || isActiveJob(jobId);
     }
 
+    function validTaskAssignees(data) {
+      let assignees = data.get('assigneeUids', []);
+      let primary = data.get('assigneeUid', null);
+      return assignees is list && assignees.size() <= 1 &&
+        (primary == null || (primary is string && primary.size() > 0)) &&
+        (assignees.size() == 0 || assignees[0] == primary && primary != null);
+    }
+
+    function reducesLegacyTaskAssignees(before, after) {
+      let oldAssignees = before.get('assigneeUids', []);
+      let newAssignees = after.get('assigneeUids', []);
+      return oldAssignees is list && newAssignees is list && newAssignees.size() > 1 &&
+        newAssignees.size() < oldAssignees.size() && newAssignees.hasOnly(oldAssignees) &&
+        after.get('assigneeUid', null) == newAssignees[0];
+    }
+
     match /tasks/{taskId} {
       allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
-      allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob();
+      allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data);
       allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob());
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob()) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
+          validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data));
       allow delete: if hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid');
     }
 
@@ -120,11 +138,18 @@ service cloud.firestore {
       return hasRole(['admin', 'hr']) || hasAccessTeam(['admin']);
     }
 
+    function validEmployeeJobTitle(title) {
+      return title in ['CEO', 'Admin', 'Account Executive', 'Illustrator / Designer', 'Motion / Editor'];
+    }
+
     match /employees/{employeeId} {
       allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']) || (signedIn() && resource.data.userUid == uid()) || (signedIn() && resource.data.managerUid == uid());
-      allow create: if canManageEmployees() && request.resource.data.userUid == null;
-      allow update: if hasRole(['admin']) ||
-        (canManageEmployees() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']));
+      allow create: if canManageEmployees() && request.resource.data.userUid == null &&
+        validEmployeeJobTitle(request.resource.data.jobTitle);
+      allow update: if (hasRole(['admin']) ||
+        (canManageEmployees() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']))) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobTitle']) ||
+          validEmployeeJobTitle(request.resource.data.jobTitle));
       allow delete: if canManageEmployees();
     }
 
@@ -263,13 +288,15 @@ service cloud.firestore {
 
     function validJob(jobId, data) {
       return jobId.matches('^JB-([a-zA-Z0-9]{8}|[a-zA-Z0-9]{20})$') &&
-        data.keys().hasOnly(['name', 'nameKey', 'status', 'createdAt', 'createdBy', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'phase']) &&
+        data.keys().hasOnly(['name', 'nameKey', 'status', 'createdAt', 'createdBy', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'customerTag', 'phase']) &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
         data.name == data.name.trim().replace('[ ]+', ' ') &&
         data.nameKey == 'n-' + data.name.lower().replace('%', '%25').replace('/', '%2f') &&
         data.status in ['active', 'archived'] && data.updatedAt == request.time &&
         (!('receivedDate' in data) || data.receivedDate == null || workDate(data.receivedDate)) &&
         (!('customer' in data) || (data.customer is string && data.customer.size() <= 120)) &&
+        (data.get('customerTag', null) == null || (data.customerTag is string &&
+          get(/databases/$(database)/documents/clientCatalog/$(data.customerTag)).data.company == data.customer)) &&
         (!('phase' in data) || (data.phase in ['contact', 'awaiting_reward', 'rewarded', 'in_progress', 'acceptance', 'completed', 'canceled'] &&
           data.status == (data.phase == 'canceled' ? 'archived' : 'active'))) &&
         getAfter(/databases/$(database)/documents/jobNames/$(data.nameKey)).data.jobId == jobId;
@@ -300,9 +327,11 @@ service cloud.firestore {
 
     function validFinanceProject(jobId, data) {
       return existsAfter(/databases/$(database)/documents/jobs/$(jobId)) &&
-        data.keys().hasOnly(['rewardDate', 'contractVnd', 'vatBasisPoints', 'outsourceVnd', 'revision', 'updatedAt', 'notes']) &&
+        data.keys().hasOnly(['rewardDate', 'invoiceCode', 'invoiceDate', 'contractVnd', 'vatBasisPoints', 'outsourceVnd', 'revision', 'updatedAt', 'notes']) &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
         (data.rewardDate == null || workDate(data.rewardDate)) &&
+        (!('invoiceCode' in data) || (data.invoiceCode is string && data.invoiceCode.size() <= 120)) &&
+        (!('invoiceDate' in data) || workDate(data.invoiceDate)) &&
         data.contractVnd is int && data.contractVnd >= 0 && data.contractVnd <= 1000000000000 &&
         data.vatBasisPoints is int && data.vatBasisPoints >= 0 && data.vatBasisPoints <= 10000 &&
         data.outsourceVnd is int && data.outsourceVnd >= 0 && data.outsourceVnd <= 1000000000000 &&
@@ -326,14 +355,39 @@ service cloud.firestore {
     }
 
     function validOutsourceContract(data) {
-      return data.keys().hasOnly(['jobId', 'supplier', 'signedDate', 'amount', 'payment1', 'payment2', 'payment3', 'revision', 'updatedAt', 'notes']) &&
+      return data.keys().hasOnly(['jobId', 'supplier', 'supplierTag', 'signedDate', 'amount', 'payment1', 'payment2', 'payment3', 'revision', 'updatedAt', 'notes']) &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
         data.jobId is string && exists(/databases/$(database)/documents/jobs/$(data.jobId)) &&
         data.supplier is string && data.supplier.trim().size() > 0 && data.supplier.size() <= 120 &&
+        (!('supplierTag' in data) || (data.supplierTag is string &&
+          get(/databases/$(database)/documents/partnerCatalog/$(data.supplierTag)).data.company == data.supplier)) &&
         workDate(data.signedDate) && data.amount is int && data.amount > 0 && data.amount <= 1000000000000 &&
         validOutsourcePayment(data.payment1) && validOutsourcePayment(data.payment2) && validOutsourcePayment(data.payment3) &&
         outsourcePaymentAmount(data.payment1) + outsourcePaymentAmount(data.payment2) + outsourcePaymentAmount(data.payment3) <= data.amount &&
         data.revision is int && data.updatedAt == request.time;
+    }
+
+    function validCompanyRecord(data) {
+      return data.keys().hasOnly(['company', 'contact', 'phone', 'email', 'highlight', 'referral', 'updatedAt']) &&
+        data.company is string && data.company.trim().size() > 0 && data.company.size() <= 120 &&
+        data.contact is string && data.contact.size() <= 500 &&
+        data.phone is string && data.phone.size() <= 500 &&
+        data.email is string && data.email.size() <= 500 &&
+        data.highlight is string && data.highlight.size() <= 500 &&
+        data.referral is string && data.referral.size() <= 500 &&
+        data.updatedAt == request.time;
+    }
+
+    match /clientCatalog/{companyId} {
+      allow read: if signedIn();
+      allow create: if isCeo() && validCompanyRecord(request.resource.data);
+      allow update: if isCeo() && validCompanyRecord(request.resource.data) && request.resource.data.company == resource.data.company;
+    }
+
+    match /partnerCatalog/{companyId} {
+      allow read: if canManageFinance() || hasAccessTeam(['account']);
+      allow create: if isCeo() && validCompanyRecord(request.resource.data);
+      allow update: if isCeo() && validCompanyRecord(request.resource.data) && request.resource.data.company == resource.data.company;
     }
 
     match /outsourceContracts/{contractId} {
@@ -366,7 +420,7 @@ service cloud.firestore {
       allow create: if canManageJobs() && validJob(jobId, request.resource.data) && validNewJobCode(jobId, request.resource.data) &&
         request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
       allow update: if canManageJobs() && validJob(jobId, request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nameKey', 'status', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'phase']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nameKey', 'status', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'customerTag', 'phase']) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['code', 'codeNumber']) ||
           (!('code' in resource.data) && validNewJobCode(jobId, request.resource.data))) &&
         (resource.data.nameKey == request.resource.data.nameKey ||

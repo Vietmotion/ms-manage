@@ -1,3 +1,6 @@
+import { companyTag } from "../../core/services/repositories/company-catalog.repository";
+import { findCompany, useCompanies } from "../jobs/CompanySelect";
+import { UiText, useUiText } from "../../core/components/UiText";
 import { useAuth } from "../../core/hooks/useAuth";
 import { hrQueryRole } from "../../core/types/auth";
 import type { EmployeeRecord } from "../../core/types/domain";
@@ -58,7 +61,9 @@ function Metric({ label, value, highlight = false }: { label: string; value: num
 }
 
 export function FinanceReportPage() {
+  const t = useUiText();
   const { user } = useAuth();
+  const clientCatalog = useCompanies("clients");
   const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
   const [compensation, setCompensation] = useState<Record<string, EmployeeCompensation> | null>(null);
   const [overtime, setOvertime] = useState<OvertimeRequest[] | null>(null);
@@ -153,8 +158,10 @@ export function FinanceReportPage() {
   const customerTotals = new Map<string, { name: string; revenue: number }>();
   for (const row of report?.rows ?? []) {
     if (!row.revenue) continue;
-    const name = jobMap.get(row.id)?.customer?.trim().replace(/\s+/g, " ").normalize("NFC") || "Chưa có khách hàng";
-    const key = name.toLocaleLowerCase("vi");
+    const customerName = jobMap.get(row.id)?.customer?.trim() ?? "";
+    const match = findCompany(clientCatalog, customerName);
+    const name = match?.company ?? (customerName || "Chưa có khách hàng");
+    const key = match?.id ?? companyTag(name);
     const customer = customerTotals.get(key) ?? { name, revenue: 0 };
     customer.revenue += row.revenue;
     customerTotals.set(key, customer);
@@ -163,16 +170,16 @@ export function FinanceReportPage() {
 
   return <div className="stack-gap">
     <section className="panel stack-gap">
-      <header className="ms-work-heading"><h2>Báo cáo tài chính</h2>
+      <header className="ms-work-heading"><h2><UiText id="Financial report" /></h2>
         <div className="hr-filters finance-period-filters">
-          <label>Xem theo <select value={groupByYear ? "year" : "month"}
+          <label><UiText id="View by" /> <select value={groupByYear ? "year" : "month"}
             onChange={(event) => { setInspectedPeriod(""); setGroupByYear(event.target.value === "year"); }}>
-            <option value="month">Tháng</option>
-            <option value="year">Năm</option>
+            <option value="month"><UiText id="Month" /></option>
+            <option value="year"><UiText id="Year" /></option>
           </select></label>
-          {groupByYear ? <label>Năm báo cáo <select value={year} onChange={(event) => { setInspectedPeriod(""); setYear(event.target.value); }}>
+          {groupByYear ? <label><UiText id="Report year" /> <select value={year} onChange={(event) => { setInspectedPeriod(""); setYear(event.target.value); }}>
             {availableYears.map((option) => <option key={option}>{option}</option>)}
-          </select></label> : <label>Tháng báo cáo <input type="month" value={month}
+          </select></label> : <label><UiText id="Report month" /> <input type="month" value={month}
             onChange={(event) => {
               const selectedMonth = event.target.value;
               if (!selectedMonth) return;
@@ -184,20 +191,20 @@ export function FinanceReportPage() {
       </header>
       {error ? <p className="error-text" role="alert">{error}</p> : !report ? <p role="status">Đang tải dữ liệu Finance…</p> : <>
         <dl className="finance-metrics">
-          <Metric label="Tổng doanh thu" value={report.revenue} highlight />
-          <Metric label="Thực thu (thực nhận)" value={report.received} />
-          <Metric label="Thực chi" value={report.paid} />
-          <Metric label="Dòng tiền ròng" value={report.received - report.paid} highlight />
-          <Metric label="Lợi nhuận ước tính" value={report.estimatedProfit - payrollSummary.adjustment} highlight />
-          <Metric label="Còn phải thu" value={report.due} />
-          <Metric label="Outsource còn phải trả" value={report.outsourceDue} />
+          <Metric label={t("Tổng doanh thu")} value={report.revenue} highlight />
+          <Metric label={t("Thực thu (thực nhận)")} value={report.received} />
+          <Metric label={t("Thực chi")} value={report.paid} />
+          <Metric label={t("Dòng tiền ròng")} value={report.received - report.paid} highlight />
+          <Metric label={t("Lợi nhuận ước tính")} value={report.estimatedProfit - payrollSummary.adjustment} highlight />
+          <Metric label={t("Còn phải thu")} value={report.due} />
+          <Metric label={t("Outsource còn phải trả")} value={report.outsourceDue} />
         </dl>
         {(!payrollReady || payrollSummary.incompleteEmployees > 0 || payrollSummary.incompleteOvertime > 0) &&
           <p className="muted" role="status">{payrollError ? "Không tải đủ dữ liệu lương. Báo cáo đang dùng các khoản chi đã ghi." :
             !payrollReady ? "Đang đối chiếu lương và OT…" :
             `Lương ước tính còn thiếu dữ liệu ở ${payrollSummary.incompleteEmployees} hồ sơ theo tháng và ${payrollSummary.incompleteOvertime} phiếu OT.`}</p>}
         <details className="finance-report-method">
-          <summary>Cách tính các chỉ số</summary>
+          <summary><UiText id="How totals are calculated" /></summary>
           <ul>
             <li>Doanh thu lấy theo giá trị hợp đồng đã gồm VAT và ngày reward.</li>
             <li>Thực thu (thực nhận) là tiền khách đã trả. Thực chi gồm chi phí đã ghi và các đợt thanh toán outsource, theo ngày giao dịch.</li>
@@ -212,7 +219,7 @@ export function FinanceReportPage() {
       <section className="panel stack-gap finance-report-section">
         <h3>Doanh thu và lợi nhuận theo tháng · {trendYear}</h3>
         <ul className="finance-chart-legend">
-          {series.map(({ key, label }) => <li key={key}><span className={`finance-chart-${key}`} />{label}</li>)}
+          {series.map(({ key, label }) => <li key={key}><span className={`finance-chart-${key}`} />{t(label)}</li>)}
         </ul>
         <div className="hr-scroll">
           <div className="finance-chart" role="group" aria-label={`Các chỉ số theo tháng năm ${trendYear}`}>
@@ -237,17 +244,17 @@ export function FinanceReportPage() {
           </div>
         </div>
         {inspectedMonth && <p className="finance-chart-values">
-          <strong>Tháng {inspectedMonth.monthNumber}</strong>
-          {series.map(({ key, label }) => <span key={key}>{label} <strong>{vnd.format(inspectedMonth[key])}</strong></span>)}
+          <strong><UiText id="Month" /> {inspectedMonth.monthNumber}</strong>
+          {series.map(({ key, label }) => <span key={key}>{t(label)} <strong>{vnd.format(inspectedMonth[key])}</strong></span>)}
         </p>}
         <details className="finance-report-method">
-          <summary>Xem bảng số liệu 12 tháng</summary>
+          <summary><UiText id="View 12-month data" /></summary>
           <div className="hr-scroll"><table className="hr-table">
-            <thead><tr><th scope="col">Tháng</th>
-              {series.map(({ key, label }) => <th scope="col" key={key}>{label}</th>)}
+            <thead><tr><th scope="col"><UiText id="Month" /></th>
+              {series.map(({ key, label }) => <th scope="col" key={key}>{t(label)}</th>)}
             </tr></thead>
             <tbody>{months.map((item) => <tr key={item.period}>
-              <th scope="row">Tháng {item.monthNumber}</th>
+              <th scope="row"><UiText id="Month" /> {item.monthNumber}</th>
               {series.map(({ key }) => <td key={key} className={item[key] < 0 ? "finance-negative" : undefined}>
                 {vnd.format(item[key])}
               </td>)}
@@ -257,13 +264,13 @@ export function FinanceReportPage() {
       </section>
       <div className="finance-report-grid">
         <section className="panel stack-gap finance-report-section">
-          <h3>Doanh thu theo khách hàng</h3>
+          <h3><UiText id="Revenue by client" /></h3>
           {customers.length ? <>
             <CustomerRevenueChart customers={customers} total={report.revenue} />
             <details className="finance-report-method">
-              <summary>Xem bảng chi tiết khách hàng</summary>
+              <summary><UiText id="View customer details" /></summary>
               <div className="hr-scroll"><table className="hr-table">
-                <thead><tr><th scope="col">Khách hàng</th><th scope="col">Doanh thu</th><th scope="col">Tỷ trọng</th></tr></thead>
+                <thead><tr><th scope="col"><UiText id="Client" /></th><th scope="col"><UiText id="Revenue" /></th><th scope="col">Tỷ trọng</th></tr></thead>
                 <tbody>{customers.map((customer) => <tr key={customer.name}>
                   <th scope="row">{customer.name}</th><td>{vnd.format(customer.revenue)}</td>
                   <td>{percent.format(customer.revenue / report.revenue)}</td>
@@ -273,13 +280,13 @@ export function FinanceReportPage() {
           </> : <p className="muted">Chưa có doanh thu trong kỳ.</p>}
         </section>
         <section className="panel stack-gap finance-report-section">
-          <h3>Chi phí theo loại</h3>
+          <h3><UiText id="Expense breakdown" /></h3>
           <div className="hr-scroll"><table className="hr-table">
-            <thead><tr><th scope="col">Loại chi</th><th scope="col">Chi phí ước tính</th><th scope="col">Đã chi</th></tr></thead>
+            <thead><tr><th scope="col"><UiText id="Expense type" /></th><th scope="col"><UiText id="Estimated cost" /></th><th scope="col"><UiText id="Paid" /></th></tr></thead>
             <tbody>{expenseTypes.filter((category) => category !== "payroll_bonus").map((category) => {
               const paid = report.expenseBreakdown.get(category) ?? 0;
               if (category !== "payroll") return <tr key={category}>
-                <th scope="row">{expenseCategories[category]}</th><td>{vnd.format(paid)}</td><td>{vnd.format(paid)}</td>
+                <th scope="row">{t(expenseCategories[category])}</th><td>{vnd.format(paid)}</td><td>{vnd.format(paid)}</td>
               </tr>;
 
               return <Fragment key={category}>
@@ -306,7 +313,7 @@ export function FinanceReportPage() {
                 </>}
               </Fragment>;
             })}</tbody>
-            <tfoot><tr><th scope="row">Tổng chi phí</th>
+            <tfoot><tr><th scope="row"><UiText id="Total expenses" /></th>
               <td>{vnd.format(report.otherPaid + payrollSummary.adjustment)}</td><td>{vnd.format(report.otherPaid)}</td>
             </tr></tfoot>
           </table></div>
@@ -316,9 +323,9 @@ export function FinanceReportPage() {
       <section className="panel stack-gap finance-report-section">
         <h3>Outsourcing</h3>
         <dl className="finance-metrics">
-          <Metric label="Giá trị hợp đồng ký trong kỳ" value={report.outsourceCommitted} />
-          <Metric label="Đã thanh toán trong kỳ" value={report.outsourcePaid} />
-          <Metric label="Còn phải trả" value={report.outsourceDue} />
+          <Metric label={t("Giá trị hợp đồng ký trong kỳ")} value={report.outsourceCommitted} />
+          <Metric label={t("Đã thanh toán trong kỳ")} value={report.outsourcePaid} />
+          <Metric label={t("Còn phải trả")} value={report.outsourceDue} />
         </dl>
         {report.suppliers.length ? <div className="hr-scroll"><table className="hr-table">
           <thead><tr><th scope="col">Đơn vị outsource</th><th scope="col">Hợp đồng còn phải trả</th><th scope="col" aria-sort="descending">Còn phải trả</th></tr></thead>
@@ -328,10 +335,10 @@ export function FinanceReportPage() {
         </table></div> : <p className="muted">Chưa có số dư phải trả cho đơn vị outsource trong kỳ.</p>}
       </section>
       <section className="panel stack-gap">
-        <h3>Doanh thu và công nợ theo job</h3>
+        <h3><UiText id="Revenue and receivables by job" /></h3>
         {report.rows.length ? <div className="hr-scroll"><table className="hr-table">
           <thead><tr>{["Job", "Doanh thu", "Thực thu", "Còn phải thu", "Outsource đã trả", "Outsource còn phải trả"]
-            .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            .map((label) => <th key={t(label)} scope="col">{t(label)}</th>)}</tr></thead>
           <tbody>{report.rows.sort((a, b) => b.due - a.due || b.outsourceDue - a.outsourceDue).map((row) => {
             const job = jobMap.get(row.id);
             return <tr key={row.id}><th scope="row">{job ? `${job.name} · ${jobDisplayId(job)}` : jobDisplayId(row.id)}</th>
@@ -341,7 +348,7 @@ export function FinanceReportPage() {
         </table></div> : <p className="muted">Chưa có phát sinh hoặc công nợ theo job trong kỳ này.</p>}
       </section>
       <section className="panel stack-gap finance-report-section">
-        <h3>Khoản vay</h3><p className="muted">Sẽ hiển thị khi có dữ liệu từ tab Khoản vay.</p>
+        <h3><UiText id="Loans" /></h3><p className="muted">Sẽ hiển thị khi có dữ liệu từ tab Khoản vay.</p>
       </section>
     </>}
   </div>;

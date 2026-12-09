@@ -24,6 +24,7 @@ import { importedEmployeeId } from "./employee-profiles.repository";
 
 interface CreateEmployeeInput {
   fullName: string;
+  startDate?: string | null;
   email: string;
   jobTitle: string;
   managerUid: string | null;
@@ -155,9 +156,9 @@ export async function createEmployee(input: CreateEmployeeInput): Promise<string
       email: input.email,
       phone: null,
       jobTitle: input.jobTitle,
-      startDate: null,
+      startDate: input.startDate ?? null,
       managerUid: input.managerUid,
-      status: "official",
+      status: "probation",
       avatarPath: null,
       createdByUid: input.createdByUid,
       createdAt: serverTimestamp(),

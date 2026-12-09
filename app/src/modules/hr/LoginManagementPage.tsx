@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -45,11 +46,11 @@ function LoginRequests() {
 
   const visible = rows?.filter((row) => filter === "all" || (row.accessStatus ?? "approved") === filter) ?? [];
   return <section className="panel stack-gap">
-    <header className="ms-work-heading"><div><h2>Quản lý đăng nhập</h2>
+    <header className="ms-work-heading"><div><h2><UiText id="Login management" /></h2>
       {rows && <p className="muted">{rows.filter((row) => row.accessStatus === "pending").length} tài khoản chờ duyệt</p>}
     </div>
-      <label>Trạng thái <select value={filter} onChange={(event) => setFilter(event.target.value)}>
-        <option value="all">Tất cả</option><option value="pending">Chờ duyệt</option>
+      <label><UiText id="Status" /> <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+        <option value="all"><UiText id="All" /></option><option value="pending">Chờ duyệt</option>
         <option value="approved">Có quyền truy cập</option><option value="rejected">Đã từ chối</option>
       </select></label>
     </header>
@@ -57,7 +58,7 @@ function LoginRequests() {
     {notice && <p role="status">{notice}</p>}
     {!visible.length && !error && <p className="muted">{rows ? "Không có tài khoản trong phạm vi đang xem." : "Đang tải tài khoản…"}</p>}
     {visible.length > 0 && <div className="hr-scroll"><table className="hr-table">
-      <thead><tr><th scope="col">Tài khoản</th><th scope="col">Trạng thái</th><th scope="col">Phòng ban và quyền truy cập</th></tr></thead>
+      <thead><tr><th scope="col">Tài khoản</th><th scope="col"><UiText id="Status" /></th><th scope="col">Phòng ban và quyền truy cập</th></tr></thead>
       <tbody>{visible.map((profile) => <tr key={profile.uid}>
         <th scope="row">{profile.displayName || profile.email}<br /><small>{profile.email}</small></th>
         <td>{profile.accessStatus === "pending" ? "Chờ duyệt" : profile.accessStatus === "rejected" ? "Đã từ chối"
@@ -69,7 +70,7 @@ function LoginRequests() {
           </select>
           <button type="submit" value="approve" className="primary-btn" disabled={busy}>{profile.accessStatus === "approved" ? "Cập nhật" : "Duyệt"}</button>
           {profile.accessStatus !== "rejected" && <button type="submit" value="reject" className="ghost-btn" disabled={busy}>Từ chối</button>}
-          <button type="submit" value="archive" className="danger-btn" disabled={busy}>Xóa</button>
+          <button type="submit" value="archive" className="danger-btn" disabled={busy}><UiText id="Delete" /></button>
         </form></td>
       </tr>)}</tbody>
     </table></div>}

@@ -1,3 +1,8 @@
+import { companyTag } from "../../core/services/repositories/company-catalog.repository";
+import { exactName } from "./NameSuggestions";
+import { JobNameField } from "./JobNameField";
+import { ClientNameField, clientNames, findCompany, useCompanies } from "./CompanySelect";
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import { assignJobCode, jobCeoEmail, jobDisplayId, jobPhases, saveJob, subscribeJobs, type JobPhase, type JobRecord } from "../../core/services/repositories/jobs.repository";
@@ -14,6 +19,8 @@ export function JobsPage() {
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [account, setAccount] = useState(false);
   const [editing, setEditing] = useState<JobRecord | "new" | null>(null);
+  const catalog = useCompanies("clients");
+  const names = clientNames(catalog, (jobs ?? []).map((job) => job.customer ?? ""));
   const [search, setSearch] = useState("");
   const [phaseFilter, setPhaseFilter] = useState("");
   const [error, setError] = useState("");
@@ -53,12 +60,20 @@ export function JobsPage() {
     setFormError("");
     setNotice("");
     try {
+      const customer = String(data.get("customer") ?? "");
+      const clientRecord = findCompany(catalog, customer);
+      const name = String(data.get("name") ?? "");
+      const current = editing === "new" ? undefined : editing;
+      if (jobs?.some((job) => job.id !== current?.id && exactName(job.name) === exactName(name))) {
+        throw new Error("Tên job đã có. Hãy mở job đã được gợi ý hoặc dùng tên khác.");
+      }
       await saveJob({
-        name: String(data.get("name") ?? ""),
+        name,
         receivedDate: String(data.get("receivedDate") ?? ""),
-        customer: String(data.get("customer") ?? ""),
+        customer: names.get(companyTag(customer)) ?? customer,
+        ...(clientRecord ? { customerTag: clientRecord.id } : editing !== "new" && editing.customerTag && editing.customer !== customer ? { customerTag: null } : {}),
         phase: String(data.get("phase") ?? "") as JobPhase
-      }, user.uid, editing === "new" ? undefined : editing);
+      }, user.uid, current);
       setNotice(editing === "new" ? "Đã tạo job." : "Đã cập nhật job.");
       jobDialog.current?.close();
     } catch (failure) {
@@ -91,7 +106,7 @@ export function JobsPage() {
     [job.name, job.id, job.code ?? "", job.customer ?? ""].some((value) => value.toLowerCase().includes(keyword))) ?? [];
   return <section className="panel stack-gap hr-page">
     <div className="ms-work-heading">
-      <h2>Danh mục job</h2>
+      <h2><UiText id="Job catalog" /></h2>
       {canManage && jobs?.some((job) => !job.code) && <button type="button" className="ghost-btn"
         disabled={busy} onClick={() => void assignMissingCodes()}>Cấp mã ngắn cho job cũ</button>}
       {canManage && <button className="primary-btn" type="button" disabled={busy} onClick={() => openEditor("new")}>Tạo job</button>}
@@ -99,7 +114,7 @@ export function JobsPage() {
     <div className="ms-work-two form-grid">
       <label>Tìm tên, mã job hoặc khách hàng <input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Lọc trạng thái <select value={phaseFilter} onChange={(event) => setPhaseFilter(event.target.value)}>
-        <option value="">Tất cả</option>
+        <option value=""><UiText id="All" /></option>
         {Object.entries(jobPhases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </div>
@@ -117,10 +132,10 @@ export function JobsPage() {
         {editing !== "new" && <p>Mã job: <strong>{jobDisplayId(editing)}</strong></p>}
         <div className="ms-work-two">
           <label>Ngày nhận job <input type="date" name="receivedDate" defaultValue={editing === "new" ? employmentDate() : editing.receivedDate ?? ""} /></label>
-          <label>Khách hàng <input name="customer" defaultValue={editing === "new" ? "" : editing.customer ?? ""} maxLength={120} /></label>
+          <ClientNameField names={names} current={editing === "new" ? "" : editing.customer} busy={busy} />
         </div>
-        <label>Tên job <input name="name" defaultValue={editing === "new" ? "" : editing.name} maxLength={120} required /></label>
-        <label>Trạng thái <select name="phase" defaultValue={editing === "new" ? "contact" : displayPhase(editing)} required>
+        <JobNameField label="Tên job" jobs={jobs ?? []} current={editing === "new" ? undefined : editing} busy={busy} onPick={openEditor} />
+        <label><UiText id="Status" /> <select name="phase" defaultValue={editing === "new" ? "contact" : displayPhase(editing)} required>
           <option value="" disabled>Chọn trạng thái</option>
           {Object.entries(jobPhases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
@@ -132,7 +147,7 @@ export function JobsPage() {
       </form>}
     </dialog>}
     <div className="hr-scroll"><table className="hr-table">
-      <thead><tr><th scope="col">Ngày nhận job</th><th scope="col">Khách hàng</th><th scope="col">Tên job</th><th scope="col">Mã job</th><th scope="col">Trạng thái</th>{canManage && <th scope="col">Thao tác</th>}</tr></thead>
+      <thead><tr><th scope="col">Ngày nhận job</th><th scope="col"><UiText id="Client" /></th><th scope="col">Tên job</th><th scope="col">Mã job</th><th scope="col"><UiText id="Status" /></th>{canManage && <th scope="col"><UiText id="Actions" /></th>}</tr></thead>
       <tbody>{visible.map((job) => <tr key={job.id}>
         <td>{job.receivedDate?.split("-").reverse().join("/") || "—"}</td>
         <td>{job.customer || "—"}</td><th scope="row">{job.name}</th><td><code title={job.code ?? job.id}>{jobDisplayId(job)}</code></td><td><span className="hr-status">{job.phase ? jobPhases[job.phase] : job.status === "active" ? jobPhases.in_progress : "Đã lưu trữ"}</span></td>

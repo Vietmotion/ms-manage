@@ -32,6 +32,7 @@ export interface JobRecord {
   nameKey: string;
   receivedDate?: string | null;
   customer?: string;
+  customerTag?: string | null;
   createdDate?: string;
   phase?: JobPhase;
   status: "active" | "archived";
@@ -46,9 +47,9 @@ function jobName(raw: string) {
 
 export function subscribeJobs(onData: (jobs: JobRecord[]) => void, onError: (error: unknown) => void) {
   return onSnapshot(collection(db, "jobs"), (snapshot) => onData(snapshot.docs.map((record) => {
-    const { name, nameKey, status, code, receivedDate, customer, phase, createdAt } = record.data();
+    const { name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdAt } = record.data();
     const createdDate = typeof createdAt?.toDate === "function" ? employmentDate(createdAt.toDate()) : undefined;
-    return { id: record.id, name, nameKey, status, code, receivedDate, customer, phase, createdDate } as JobRecord;
+    return { id: record.id, name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdDate } as JobRecord;
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"))), onError);
 }
 
@@ -96,6 +97,7 @@ interface JobInput {
   name: string;
   receivedDate: string;
   customer: string;
+  customerTag?: string | null;
   phase: JobPhase;
 }
 
@@ -134,7 +136,7 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord,
     const reserved = current ? null : await reserveJobCode(transaction, id, fields.name, observeCounter);
     if (!name.exists()) transaction.set(nameRef, { jobId: id });
     if (current && current.nameKey !== fields.nameKey) transaction.delete(doc(db, "jobNames", current.nameKey));
-    const common = { ...fields, status, phase, customer, receivedDate, updatedAt: serverTimestamp() };
+    const common = { ...fields, status, phase, customer, ...(input.customerTag !== undefined ? { customerTag: input.customerTag } : {}), receivedDate, updatedAt: serverTimestamp() };
     if (current) transaction.update(jobRef, common);
     else if (reserved) {
       transaction.set(reserved.counter, { lastNumber: reserved.sequence, lastJobId: reserved.lastJobId });

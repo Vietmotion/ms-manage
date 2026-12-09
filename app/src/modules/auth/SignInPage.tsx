@@ -69,6 +69,7 @@ export function SignInPage() {
   if (user && user.accessStatus !== "approved") {
     return <div className="auth-wrapper"><div className="auth-card">
       <h1>{profileSyncError ? "Không kiểm tra được quyền" : (user.accessStatus === "rejected" || user.accessStatus === "archived") ? "Yêu cầu đã bị từ chối" : "Đang chờ CEO duyệt"}</h1>
+      {profileSyncError && <button type="button" className="primary-btn" onClick={() => window.location.reload()}>Tải lại và thử lại</button>}
       <p>{profileSyncError ?? (user.accessStatus === "pending" ? "Yêu cầu đăng nhập đã được gửi đến CEO." : user.email)}</p>
       <button type="button" className="ghost-btn" onClick={() => void logout()}>Đăng xuất</button>
     </div></div>;

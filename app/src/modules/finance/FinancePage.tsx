@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
@@ -15,10 +16,10 @@ export function FinanceWorkspace() {
   const tabClass = ({ isActive }: { isActive: boolean }) => isActive ? "primary-btn" : "ghost-btn";
   return <div className="stack-gap hr-page">
     <nav className="ms-work-tabs" aria-label="Finance">
-      {canReadFullFinance(user) && <NavLink to="/finance" end className={tabClass}>Báo cáo</NavLink>}
-      <NavLink to="/finance/projects" className={tabClass}>Dự án</NavLink>
+      {canReadFullFinance(user) && <NavLink to="/finance" end className={tabClass}><UiText id="Report" /></NavLink>}
+      <NavLink to="/finance/projects" className={tabClass}><UiText id="Projects" /></NavLink>
       <NavLink to="/finance/outsourcing" className={tabClass}>Outsourcing</NavLink>
-      {canReadFullFinance(user) && <NavLink to="/finance/expenses" className={tabClass}>Chi phí</NavLink>}
+      {canReadFullFinance(user) && <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>}
     </nav>
     <Outlet />
   </div>;

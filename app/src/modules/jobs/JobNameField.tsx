@@ -1,0 +1,22 @@
+import { jobDisplayId, jobPhases, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { NameSuggestions } from "./NameSuggestions";
+
+export function JobNameField({ label, jobs, current, busy, onPick }: {
+  label: string;
+  jobs: JobRecord[];
+  current?: JobRecord;
+  busy: boolean;
+  onPick: (job: JobRecord) => void;
+}) {
+  return <NameSuggestions name="name" label={label} initial={current?.name} currentId={current?.id} busy={busy}
+    candidates={jobs.map((job) => ({
+      id: job.id,
+      name: job.name,
+      context: [jobDisplayId(job), job.customer, job.receivedDate?.slice(0, 10),
+        job.phase ? jobPhases[job.phase] : job.status === "archived" ? "Đã lưu trữ" : null].filter(Boolean).join(" · "),
+    }))}
+    onPick={(id) => {
+      const job = jobs.find((item) => item.id === id);
+      if (job) onPick(job);
+    }} />;
+}

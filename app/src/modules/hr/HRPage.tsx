@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { canManageEmployees, hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -11,6 +12,7 @@ import {
 
 import { EmployeeDirectory } from "./EmployeeDirectory";
 
+import { employeeDate } from "./employee-csv";
 import { normalizeEmployeeEmails } from "./employee-email";
 
 import { employeeJobTitles } from "./employee-job-title";
@@ -100,6 +102,7 @@ export function HRPage() {
     try {
       await createEmployee({
         fullName,
+        startDate: employeeDate(String(data.get("startDate") ?? "")) || null,
         email: normalizeEmployeeEmails(String(data.get("email") ?? "")),
         jobTitle,
         managerUid: user.uid,
@@ -136,22 +139,23 @@ export function HRPage() {
           onCancel={(event) => { if (creating) event.preventDefault(); }}
           onClose={(event) => event.currentTarget.querySelector("form")?.reset()}>
           <header className="modal-topbar">
-            <h2 id="hr-create-title">Thêm nhân sự</h2>
+            <h2 id="hr-create-title"><UiText id="Add employee" /></h2>
             <button type="button" className="modal-close-btn" aria-label="Đóng form thêm nhân sự" disabled={creating}
               onClick={() => createDialog.current?.close()}>×</button>
           </header>
           <form className="form-grid" onSubmit={onCreateEmployee}>
-            <label>Họ và tên <input name="fullName" autoComplete="off" required /></label>
+            <label><UiText id="Full name" /> <input name="fullName" autoComplete="off" required /></label>
             <label>Email
               <input name="email" inputMode="email" autoCapitalize="none" spellCheck={false}
                 placeholder="email@company.vn | email@gmail.com" required />
             </label>
-            <label>Chức danh
+            <label><UiText id="Job title" />
               <select name="jobTitle" translate="no" defaultValue="" required>
                 <option value="">Chọn chức danh</option>
                 {employeeJobTitles.map((title) => <option key={title} value={title}>{title}</option>)}
               </select>
             </label>
+            <label><UiText id="Start date" /> <input name="startDate" type="date" /></label>
             {createError && <p className="error-text" role="alert">{createError}</p>}
             <div className="hr-create-actions">
               <button type="button" className="ghost-btn" disabled={creating} onClick={() => createDialog.current?.close()}>Hủy</button>

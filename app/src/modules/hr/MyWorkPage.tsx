@@ -1,3 +1,4 @@
+import { UiText } from "../../core/components/UiText";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord, LeaveType } from "../../core/types/domain";
@@ -90,14 +91,14 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
     <div className="stack-gap hr-page">
       <section className="panel ms-work-overview">
         <div>
-          <h2>Dashboard của tôi</h2>
+          <h2><UiText id="My Dashboard" /></h2>
           <strong>{employee?.fullName || name}</strong>
           <p className="muted">{email}</p>
         </div>
         {employee && <dl>
-          <div><dt>Mã nhân viên</dt><dd>{employee.employeeCode}</dd></div>
-          <div><dt>Chức danh</dt><dd>{employee.jobTitle || "—"}</dd></div>
-          <div><dt>Trạng thái</dt><dd>{employmentStatusLabels[employeePay(employee, null, null).status]}</dd></div>
+          <div><dt><UiText id="Employee ID" /></dt><dd>{employee.employeeCode}</dd></div>
+          <div><dt><UiText id="Job title" /></dt><dd>{employee.jobTitle || "—"}</dd></div>
+          <div><dt><UiText id="Status" /></dt><dd>{employmentStatusLabels[employeePay(employee, null, null).status]}</dd></div>
         </dl>}
       </section>
       {formError("profile")}
@@ -113,7 +114,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
         {notice && <p role="status">{notice}</p>}
         {section === "leave" && <div className="ms-work-grid">
           <section className="panel stack-gap">
-            <h3>Gửi đơn xin nghỉ</h3>
+            <h3><UiText id="Request leave" /></h3>
             <form className="form-grid" onSubmit={(event) => void submit(event, "leave", "Đã gửi đơn xin nghỉ.", (data) => {
               const startDate = String(data.get("startDate"));
               const endDate = String(data.get("endDate"));
@@ -127,12 +128,12 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 <label>Đến ngày <input type="date" name="endDate" required /></label></div>
               <label>Lý do <textarea name="reason" rows={3} maxLength={1000} required /></label>
               {formError("leave")}
-              <button className="primary-btn" disabled={!!activeForm}>Gửi đơn xin nghỉ</button>
+              <button className="primary-btn" disabled={!!activeForm}><UiText id="Request leave" /></button>
             </form>
           </section>
           <section className="panel stack-gap">
-            <div className="ms-work-heading"><h3>Phép năm còn lại</h3>
-              <label>Năm <select value={year} onChange={(event) => setYear(event.target.value)}>
+            <div className="ms-work-heading"><h3><UiText id="Remaining annual leave" /></h3>
+              <label><UiText id="Year" /> <select value={year} onChange={(event) => setYear(event.target.value)}>
                 {[...years].sort().reverse().map((value) => <option key={value}>{value}</option>)}
               </select></label>
             </div>
@@ -144,7 +145,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
             </dl>
             {balance && balance.excess > 0 && <p className="ms-work-warning">Đã vượt hạn mức {balance.excess} ngày.</p>}
             <p className="muted">Chỉ phép năm đã duyệt trừ vào hạn mức. Ngày trùng chỉ tính một lần. Tính theo ngày lịch, kể cả cuối tuần.</p>
-            <h3>Lịch sử đơn nghỉ</h3>
+            <h3><UiText id="Leave history" /></h3>
             {formError("leaveRead")}
             {leaves && !visibleLeaves.length && <p className="muted">Chưa có đơn nghỉ trong năm này.</p>}
             <ul className="ms-work-records">{visibleLeaves.map((leave) => <li key={leave.id}>
@@ -157,7 +158,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
         {section === "work" && <div className="stack-gap">
         <div className="ms-work-grid">
           <section className="panel stack-gap">
-            <h3>Ghi giờ làm theo ngày</h3>
+            <h3><UiText id="Log daily hours" /></h3>
             <p className="muted">Nhập giờ làm chính và thời gian nghỉ giữa ca. Giờ tăng ca được ghi ở mục bên dưới.</p>
             <label>Ngày làm việc <input type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} required /></label>
             <form key={date} className="form-grid" onSubmit={(event) => void submit(event, "work", "Đã lưu giờ làm.", (data) => {
@@ -172,7 +173,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
             </form>
           </section>
           <section className="panel stack-gap">
-            <h3>Nhật ký giờ làm</h3>
+            <h3><UiText id="Work log" /></h3>
             {formError("workRead")}
             {!logs.length && <p className="muted">Chưa ghi giờ làm.</p>}
             <ul className="ms-work-records">{logs.filter((log) => log.employeeId === employee.id).map((log) =>
@@ -182,7 +183,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
         </div>
         <div className="ms-work-grid">
           <section className="panel stack-gap">
-            <h3>Gửi yêu cầu tăng ca</h3>
+            <h3><UiText id="Submit overtime" /></h3>
             <p>Ngày tăng ca: <strong>{date || "Chưa chọn ngày làm việc"}</strong></p>
             {date && missing > 0 && <p className="ms-work-warning" role="status">
               Giờ làm việc của bạn chưa đủ 8 tiếng, còn thiếu {durationLabel(missing)}. App vẫn ghi nhận OT và trừ phần thiếu một lần theo ngày.
@@ -210,7 +211,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
             </form>
           </section>
           <section className="panel stack-gap">
-            <h3>Yêu cầu OT của tôi</h3>
+            <h3><UiText id="My overtime requests" /></h3>
             {formError("otRead")}
             {formError("totals")}
             {!ownOvertime.length && <p className="muted">Chưa có yêu cầu OT.</p>}

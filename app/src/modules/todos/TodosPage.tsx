@@ -1,8 +1,9 @@
+import { UiText, useUiText } from "../../core/components/UiText";
 import { useEffect, useMemo, useRef, useState, type FormEvent, useCallback } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useAuth } from "../../core/hooks/useAuth";
 import { RichTextEditor } from "../../core/components/RichTextEditor";
-import type { TaskCommentRecord, TaskPriority, TaskRecord, TaskStatus } from "../../core/types/domain";
+import { taskStatuses as statuses, type TaskCommentRecord, type TaskPriority, type TaskRecord, type TaskStatus } from "../../core/types/domain";
 import { db } from "../../firebase/config";
 import {
   createTask,
@@ -19,17 +20,18 @@ import {
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
 
-const statuses: TaskStatus[] = ["todo", "in_progress", "review", "done", "blocked"];
 const priorities: TaskPriority[] = ["low", "medium", "high", "critical"];
 type DueDayFilter = "all" | "today" | "overdue" | "next_7_days" | "no_due_date";
 type TaskViewMode = "list" | "kanban" | "timeline";
 
 const statusLabels: Record<TaskStatus, string> = {
-  todo: "To do",
-  in_progress: "In progress",
+  backlog: "Backlog",
+  todo: "To Do",
+  in_progress: "In Progress",
+  waiting_on_client: "Waiting on Client",
   review: "Review",
   done: "Done",
-  blocked: "Late"
+  canceled: "Cancel"
 };
 
 interface UserAvatarProfile {
@@ -75,7 +77,6 @@ interface DateRangeEditorProps {
   label?: string;
   startValue: string | null;
   endValue: string | null;
-  startTimeValue: string | null;
   endTimeValue: string | null;
   onStartChange: (value: string | null) => void;
   onEndChange: (value: string | null) => void;
@@ -137,6 +138,11 @@ function getTaskSchedule(task: TaskRecord): { start: Date | null; end: Date | nu
   return { start, end };
 }
 
+function formatKanbanDeadline(task: TaskRecord): string {
+  const { end } = getTaskSchedule(task);
+  return end ? end.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }) : "No due day";
+}
+
 function formatDueSummary(endValue: string | null, endTimeValue: string | null): string {
   if (!endValue) {
     return "No due date";
@@ -153,8 +159,7 @@ function formatDueSummary(endValue: string | null, endTimeValue: string | null):
     year: "numeric"
   });
 
-  const timeLabel = endTimeValue ? endTimeValue.slice(0, 5) : "--:--";
-  return `${dayLabel} · ${timeLabel}`;
+  return endTimeValue ? `${dayLabel} · ${endTimeValue.slice(0, 5)}` : dayLabel;
 }
 
 function getDueTone(endValue: string | null, endTimeValue: string | null): DateDueTone {
@@ -189,94 +194,82 @@ function DateRangeEditor({
   label = "Dates",
   startValue,
   endValue,
-  startTimeValue,
   endTimeValue,
   onStartChange,
   onEndChange,
   onStartTimeChange,
   onEndTimeChange
 }: DateRangeEditorProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const t = useUiText();
+  const [draft, setDraft] = useState<{ start: string | null; end: string | null; endTime: string | null } | null>(null);
 
-  useEffect(() => {
-    function handlePointerDown(event: MouseEvent) {
-      if (!isExpanded) {
-        return;
-      }
-
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setIsExpanded(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [isExpanded]);
+  function saveDates() {
+    if (!draft) return;
+    onStartChange(draft.start);
+    onEndChange(draft.end);
+    if (!draft.start) onStartTimeChange(null);
+    onEndTimeChange(draft.end ? draft.endTime : null);
+    setDraft(null);
+  }
 
   const dueTone = getDueTone(endValue, endTimeValue);
-  const summary = formatDueSummary(endValue, endTimeValue);
+  const summary = endValue ? formatDueSummary(endValue, endTimeValue) : t("No due date");
 
   return (
-    <div className="date-range-editor" role="group" aria-label={label} ref={containerRef}>
+    <div className="date-range-editor" role="group" aria-label={label}>
       <div className="date-range-editor-head">
-        <span>{label}</span>
+        <span>{t(label)}</span>
         <button
           type="button"
           className="date-range-clear"
-          onClick={() => {
-            onStartChange(null);
-            onEndChange(null);
-            onStartTimeChange(null);
-            onEndTimeChange(null);
-          }}
+          onClick={() => setDraft({ start: null, end: null, endTime: null })}
         >
           Clear
         </button>
       </div>
-      <button
+      {!draft && <button
         type="button"
         className={`date-range-summary ${dueTone !== "normal" ? `date-range-summary-${dueTone}` : ""}`}
-        onClick={() => setIsExpanded((prev) => !prev)}
-        aria-expanded={isExpanded}
+        onClick={() => setDraft({ start: startValue, end: endValue, endTime: endTimeValue })}
+        aria-expanded={false}
       >
-        <span className="date-range-summary-label">End Day</span>
         <span className="date-range-summary-value">{summary}</span>
-        <span className="date-range-summary-hint" aria-hidden="true">
-          {isExpanded ? "Hide details" : "Show details"}
-        </span>
-      </button>
-      {isExpanded ? (
+      </button>}
+      {draft && <>
         <div className="date-range-editor-grid">
           <label>
-            Due Start
+            <UiText id="Due Start" />
             <input
               type="date"
-              value={startValue ? startValue.slice(0, 10) : ""}
-              onChange={(event) => onStartChange(event.target.value || null)}
+              value={draft.start?.slice(0, 10) ?? ""}
+              onChange={(event) => setDraft({ ...draft, start: event.target.value || null })}
               aria-label="Due start day"
             />
           </label>
           <label>
-            Due End
+            <UiText id="Due End" />
             <input
               type="date"
-              value={endValue ? endValue.slice(0, 10) : ""}
-              onChange={(event) => onEndChange(event.target.value || null)}
+              value={draft.end?.slice(0, 10) ?? ""}
+              onChange={(event) => setDraft({ ...draft, end: event.target.value || null })}
               aria-label="Due end day"
             />
           </label>
           <label>
-            Due Hour
+            <UiText id="Due Hour" />
             <input
               type="time"
-              value={endTimeValue ?? ""}
-              onChange={(event) => onEndTimeChange(event.target.value || null)}
+              value={draft.endTime ?? ""}
+              onChange={(event) => setDraft({ ...draft, endTime: event.target.value || null })}
               aria-label="Due end hour"
             />
           </label>
         </div>
-      ) : null}
+        <div className="inline-actions date-range-actions">
+          <button type="button" className="ghost-btn" onClick={() => setDraft(null)}>Cancel</button>
+          <button type="button" className="primary-btn" onClick={saveDates}><UiText id="Save" /></button>
+        </div>
+      </>}
     </div>
   );
 }
@@ -366,7 +359,7 @@ function TaskJobSelect({ jobs, value, onChange }: {
   const available = jobs.filter((job) => job.status === "active" || job.id === value);
   return <label>Job
     <select value={value} onChange={(event) => onChange(event.target.value)}>
-      <option value="">Dùng tên task riêng</option>
+      <option value=""><UiText id="Use a custom task name" /></option>
       {value && !available.some((job) => job.id === value) && <option value={value}>{jobDisplayId(value)}</option>}
       {available.map((job) => <option value={job.id} key={job.id}>
         {job.name} · {jobDisplayId(job)}{job.status === "archived" ? " · Đã lưu trữ" : ""}
@@ -380,6 +373,7 @@ interface TodosPageProps {
 }
 
 export function TodosPage({ scope = "all" }: TodosPageProps) {
+  const t = useUiText();
   const { user } = useAuth();
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -491,7 +485,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       label: formatStatusLabel(statusKey),
       tasks: filteredTasks.filter((task) => task.status === statusKey)
     }));
-  }, [filteredTasks]);
+  }, [filteredTasks, t]);
 
   const timelineModel = useMemo(() => {
     const dayCount = 21;
@@ -499,36 +493,25 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     const rangeEnd = addDays(rangeStart, dayCount - 1);
     const days = Array.from({ length: dayCount }, (_, index) => addDays(rangeStart, index));
 
-    const lanes: Record<TimelineLaneKey, TaskRecord[]> = {
-      todo: [],
-      in_progress: [],
-      review: [],
-      blocked: [],
-      done: []
-    };
+    const lanes = new Map<TimelineLaneKey, TaskRecord[]>();
+    for (const task of filteredTasks) {
+      const lane = lanes.get(task.status) ?? [];
+      lane.push(task);
+      lanes.set(task.status, lane);
+    }
 
-    filteredTasks.forEach((task) => {
-      lanes[task.status].push(task);
-    });
+    const laneOrder = statuses.map((key) => ({
+      key,
+      label: t(statusLabels[key]),
+      subtitle: key === "done" ? t("Completed tasks") : key === "canceled" ? t("Canceled tasks") : t(statusLabels[key])
+    }));
 
-    const laneOrder: Array<{ key: TimelineLaneKey; label: string; subtitle: string }> = [
-      { key: "todo", label: formatStatusLabel("todo"), subtitle: "To do tasks" },
-      { key: "in_progress", label: formatStatusLabel("in_progress"), subtitle: "In progress tasks" },
-      { key: "review", label: formatStatusLabel("review"), subtitle: "Review tasks" },
-      { key: "blocked", label: formatStatusLabel("blocked"), subtitle: "Late tasks" },
-      { key: "done", label: "DONE", subtitle: "Completed tasks" }
-    ];
-
-    const barsByLane: Record<TimelineLaneKey, TimelineEventBar[]> = {
-      todo: [],
-      in_progress: [],
-      review: [],
-      blocked: [],
-      done: []
-    };
+    const barsByLane = new Map<TimelineLaneKey, TimelineEventBar[]>();
 
     laneOrder.forEach(({ key }) => {
-      const tasksByLane = [...lanes[key]].sort((left, right) => {
+      const bars: TimelineEventBar[] = [];
+      barsByLane.set(key, bars);
+      const tasksByLane = [...(lanes.get(key) ?? [])].sort((left, right) => {
         const leftDue = getTaskSchedule(left).end ?? getTaskSchedule(left).start;
         const rightDue = getTaskSchedule(right).end ?? getTaskSchedule(right).start;
         if (!leftDue && !rightDue) {
@@ -572,7 +555,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         }
         rowEnds[rowIndex] = Math.max(rowEnds[rowIndex], endIndex);
 
-        barsByLane[key].push({
+        bars.push({
           task,
           startIndex,
           span,
@@ -591,7 +574,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         year: "numeric"
       })
     };
-  }, [filteredTasks, timelineAnchorDate, taskTitle]);
+  }, [filteredTasks, timelineAnchorDate, taskTitle, t]);
 
   useEffect(() => {
     if (taskViewMode !== "timeline" || !shouldCenterTimelineTodayRef.current) {
@@ -770,7 +753,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
   }, [user, selectedTask, commentBody]);
 
   function formatStatusLabel(value: TaskStatus) {
-    return statusLabels[value];
+    return t(statusLabels[value]);
   }
 
   function formatDueDayLabel(value: string | null) {
@@ -1429,13 +1412,13 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               + Create Task
             </button>
             <label className="todo-filter-field">
-              <span className="todo-filter-label">Status</span>
+              <span className="todo-filter-label"><UiText id="Status" /></span>
               <select
                 className="todo-filter-select"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value as "all" | TaskStatus)}
               >
-                <option value="all">All</option>
+                <option value="all"><UiText id="All" /></option>
                 {statuses.map((item) => (
                   <option key={item} value={item}>
                     {formatStatusLabel(item)}
@@ -1444,32 +1427,32 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               </select>
             </label>
             <label className="todo-filter-field">
-              <span className="todo-filter-label">Priority</span>
+              <span className="todo-filter-label"><UiText id="Priority" /></span>
               <select
                 className="todo-filter-select"
                 value={priorityFilter}
                 onChange={(event) => setPriorityFilter(event.target.value as "all" | TaskPriority)}
               >
-                <option value="all">All</option>
+                <option value="all"><UiText id="All" /></option>
                 {priorities.map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {t(item)}
                   </option>
                 ))}
               </select>
             </label>
             <label className="todo-filter-field">
-              <span className="todo-filter-label">Due Day</span>
+              <span className="todo-filter-label"><UiText id="Due Day" /></span>
               <select
                 className="todo-filter-select"
                 value={dueDayFilter}
                 onChange={(event) => setDueDayFilter(event.target.value as DueDayFilter)}
               >
-                <option value="all">All</option>
-                <option value="today">Today</option>
-                <option value="overdue">Overdue</option>
-                <option value="next_7_days">Next 7 days</option>
-                <option value="no_due_date">No due day</option>
+                <option value="all"><UiText id="All" /></option>
+                <option value="today"><UiText id="Today" /></option>
+                <option value="overdue"><UiText id="Overdue" /></option>
+                <option value="next_7_days"><UiText id="Next 7 days" /></option>
+                <option value="no_due_date"><UiText id="No due day" /></option>
               </select>
             </label>
           </div>
@@ -1484,7 +1467,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
             className={taskViewMode === "list" ? "todo-view-btn todo-view-btn-active" : "todo-view-btn"}
             onClick={() => setTaskViewMode("list")}
           >
-            List
+            <UiText id="List" />
           </button>
           <button
             type="button"
@@ -1498,31 +1481,31 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
             className={taskViewMode === "timeline" ? "todo-view-btn todo-view-btn-active" : "todo-view-btn"}
             onClick={() => setTaskViewMode("timeline")}
           >
-            Timeline
+            <UiText id="Timeline" />
           </button>
         </div>
 
-        <div className="form-grid">
+        <div className="form-grid tasks-search">
           <input
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search by task title or description"
+            placeholder={t("Search by task title or description")}
           />
         </div>
 
-        {loading && <p>Loading tasks...</p>}
+        {loading && <p><UiText id="Loading tasks..." /></p>}
         {error && <p className="error-text">{error}</p>}
-        {!loading && filteredTasks.length === 0 ? <p>No tasks found.</p> : null}
+        {!loading && filteredTasks.length === 0 ? <p><UiText id="No tasks found." /></p> : null}
 
         {taskViewMode === "list" && (
           <div className="tasks-table">
             <div className="tasks-table-header">
               <span>#</span>
-              <span>Task</span>
-              <span>Status</span>
-              <span>Priority</span>
-              <span>Due Day</span>
-              <span>Assignee</span>
+              <span><UiText id="Task" /></span>
+              <span><UiText id="Status" /></span>
+              <span><UiText id="Priority" /></span>
+              <span><UiText id="Due Day" /></span>
+              <span><UiText id="Assignee" /></span>
             </div>
             <div className="tasks-table-body">
               {filteredTasks.map((task, index) => {
@@ -1544,7 +1527,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       {formatStatusLabel(task.status)}
                     </span>
                     <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
-                      {task.priority}
+                      {t(task.priority)}
                     </span>
                     <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
                       {formatTaskDueDayLabel(task)}
@@ -1607,7 +1590,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   <span>{column.tasks.length}</span>
                 </header>
                 <div className="kanban-column-list">
-                  {column.tasks.length === 0 ? <p className="muted">No tasks</p> : null}
+                  {column.tasks.length === 0 ? <p className="muted"><UiText id="No tasks" /></p> : null}
                   {column.tasks.map((task) => {
                     const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
 
@@ -1625,10 +1608,10 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         <small>{formatDescriptionPreview(task.description)}</small>
                         <div className="kanban-card-meta">
                           <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
-                            {task.priority}
+                            {t(task.priority)}
                           </span>
                           <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
-                            {formatTaskDueDayLabel(task)}
+                            {t(formatKanbanDeadline(task))}
                           </span>
                         </div>
                         <span className="tasks-cell-assignee">
@@ -1689,12 +1672,12 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                     setTimelineAnchorDate(startOfDayLocal(new Date()));
                   }}
                 >
-                  Today
+                  <UiText id="Today" />
                 </button>
               </div>
               <div className="timeline-toolbar-right">
-                <span className="timeline-view-chip timeline-view-chip-active">Week</span>
-                <span className="timeline-view-chip">List</span>
+                <span className="timeline-view-chip timeline-view-chip-active"><UiText id="Week" /></span>
+                <span className="timeline-view-chip"><UiText id="List" /></span>
               </div>
             </div>
 
@@ -1710,7 +1693,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   <div key={lane.key} className="timeline-lane-label-row">
                     <div className="timeline-lane-label-main">{lane.label}</div>
                     <div className="timeline-lane-subline">
-                      ({timelineModel.lanes[lane.key].length}) {lane.subtitle}
+                      ({timelineModel.lanes.get(lane.key)?.length ?? 0}) {lane.subtitle}
                     </div>
                   </div>
                 ))}
@@ -1752,7 +1735,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                           />
                         ))}
                       </div>
-                      {timelineModel.barsByLane[lane.key].map((bar) => (
+                      {(timelineModel.barsByLane.get(lane.key) ?? []).map((bar) => (
                         <button
                           key={bar.task.id}
                           type="button"
@@ -1810,17 +1793,17 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       {showCreateModal && (
         <div className="modal-overlay" onClick={handleCloseCreateModal}>
           <div className="modal-content create-task-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Create New Task</h2>
+            <h2><UiText id="Create New Task" /></h2>
             {error && <p className="error-text">{error}</p>}
             <form className="form-grid" onSubmit={handleCreateSubmit}>
               <TaskJobSelect jobs={jobs} value={createJobId} onChange={setCreateJobId} />
               {jobsError && <p className="error-text">{jobsError}</p>}
-              {!createJobId && <label>Tên task <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>}
+              {!createJobId && <label><UiText id="Task name" /> <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>}
 
               <div className="todo-create-inline">
                 <div className="todo-assignee-field">
-                  <span className="todo-field-label">Assignees</span>
-                  <div className="tasks-assignee-chip-row">
+                  <span className="todo-field-label"><UiText id="Assignee" /></span>
+                  {assigneeUidsInput.length > 0 ? <div className="tasks-assignee-chip-row">
                     {resolveAssigneeProfiles(assigneeUidsInput).map((assignee) => (
                       <span key={assignee.uid} className="tasks-assignee-chip">
                         <span className="tasks-assignee-avatar" aria-hidden="true">
@@ -1844,7 +1827,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       </span>
                     ))}
                   </div>
-                  <div className="tasks-assignee-picker">
+                  : <div className="tasks-assignee-picker">
                     <input
                       value={createAssigneeQuery}
                       onFocus={() => setIsCreateAssigneePickerOpen(true)}
@@ -1857,14 +1840,14 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         setCreateAssigneeQuery(event.target.value);
                         setIsCreateAssigneePickerOpen(true);
                       }}
-                      placeholder="Add assignee by name, email, or UID"
+                      placeholder={t("Add assignee by name, email, or UID")}
                     />
                     {isCreateAssigneePickerOpen && (
                       <div className="tasks-assignee-suggestions">
                         {getAssigneeSearchResults(createAssigneeQuery)
                           .filter((option) => !assigneeUidsInput.includes(option.uid))
                           .length === 0 ? (
-                          <div className="tasks-assignee-suggestion-empty">No matching account</div>
+                          <div className="tasks-assignee-suggestion-empty"><UiText id="No matching account" /></div>
                         ) : (
                           getAssigneeSearchResults(createAssigneeQuery)
                             .filter((option) => !assigneeUidsInput.includes(option.uid))
@@ -1873,9 +1856,9 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                                 key={option.uid}
                                 type="button"
                                 className="tasks-assignee-suggestion"
-                                onMouseDown={(event) => {
-                                  event.preventDefault();
-                                  setAssigneeUidsInput((prev) => normalizeAssigneeUids([...prev, option.uid]));
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => {
+                                  setAssigneeUidsInput([option.uid]);
                                   setCreateAssigneeQuery("");
                                   setIsCreateAssigneePickerOpen(false);
                                 }}
@@ -1896,11 +1879,11 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         )}
                       </div>
                     )}
-                  </div>
+                  </div>}
                 </div>
 
                 <label>
-                  Status
+                  <UiText id="Status" />
                   <select value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)}>
                     {statuses.map((item) => (
                       <option key={item} value={item}>
@@ -1911,11 +1894,11 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                 </label>
 
                 <label>
-                  Priority
+                  <UiText id="Priority" />
                   <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
                     {priorities.map((item) => (
                       <option key={item} value={item}>
-                        {item}
+                        {t(item)}
                       </option>
                     ))}
                   </select>
@@ -1927,7 +1910,6 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                 label="Dates"
                   startValue={dueStartDateInput || null}
                   endValue={dueEndDateInput || null}
-                startTimeValue={dueStartTimeInput || null}
                 endTimeValue={dueEndTimeInput || null}
                   onStartChange={(value) => setDueStartDateInput(value ?? "")}
                   onEndChange={(value) => setDueEndDateInput(value ?? "")}
@@ -1936,7 +1918,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               />
 
               <label>
-                Description
+                <UiText id="Description" />
                 <textarea
                   ref={createDescriptionTextareaRef}
                   className="task-create-description"
@@ -1952,7 +1934,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                     element.style.height = "auto";
                     element.style.height = `${element.scrollHeight}px`;
                   }}
-                  placeholder="Description"
+                  placeholder={t("Description")}
                   rows={3}
                 />
               </label>
@@ -1962,7 +1944,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   {isCreating ? "Creating..." : "Create task"}
                 </button>
                 <button type="button" className="ghost-btn" onClick={handleCloseCreateModal}>
-                  Cancel
+                  <UiText id="Cancel" />
                 </button>
               </div>
             </form>
@@ -1996,13 +1978,13 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   <TaskJobSelect jobs={jobs} value={selectedTask.jobId ?? ""} onChange={(jobId) =>
                     setSelectedTask((prev) => prev ? { ...prev, jobId: jobId || null } : prev)} />
                   {jobsError && <p className="error-text">{jobsError}</p>}
-                  {!selectedTask.jobId && <label>Tên task <input value={selectedTask.title} required
+                  {!selectedTask.jobId && <label><UiText id="Task name" /> <input value={selectedTask.title} required
                     onChange={(event) => setSelectedTask((prev) => prev ? { ...prev, title: event.target.value } : prev)} /></label>}
                   {error && <p className="error-text" role="alert">{error}</p>}
                   <div className="todo-detail-inline">
                     <div className="todo-assignee-field">
-                      <span className="todo-field-label">Assignees</span>
-                      <div className="tasks-assignee-chip-row">
+                      <span className="todo-field-label"><UiText id="Assignee" /></span>
+                      {getTaskAssigneeUids(selectedTask).length > 0 ? <div className="tasks-assignee-chip-row">
                         {resolveAssigneeProfiles(getTaskAssigneeUids(selectedTask)).map((assignee) => (
                           <span key={assignee.uid} className="tasks-assignee-chip">
                             <span className="tasks-assignee-avatar" aria-hidden="true">
@@ -2016,16 +1998,11 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                             <button
                               type="button"
                               className="tasks-assignee-chip-remove"
-                              onClick={() =>
-                                setSelectedTask((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        assigneeUids: prev.assigneeUids.filter((uid) => uid !== assignee.uid)
-                                      }
-                                    : prev
-                                )
-                              }
+                              onClick={() => setSelectedTask((prev) => {
+                                if (!prev) return prev;
+                                const remaining = getTaskAssigneeUids(prev).filter((uid) => uid !== assignee.uid);
+                                return { ...prev, assigneeUids: remaining, assigneeUid: remaining[0] ?? null };
+                              })}
                               aria-label={`Remove ${assignee.label}`}
                             >
                               x
@@ -2033,7 +2010,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                           </span>
                         ))}
                       </div>
-                      <div className="tasks-assignee-picker">
+                      : <div className="tasks-assignee-picker">
                         <input
                           value={detailAssigneeQuery}
                           onFocus={() => setIsDetailAssigneePickerOpen(true)}
@@ -2046,14 +2023,14 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                             setDetailAssigneeQuery(event.target.value);
                             setIsDetailAssigneePickerOpen(true);
                           }}
-                          placeholder="Add assignee by name, email, or UID"
+                          placeholder={t("Add assignee by name, email, or UID")}
                         />
                         {isDetailAssigneePickerOpen && (
                           <div className="tasks-assignee-suggestions">
                             {getAssigneeSearchResults(detailAssigneeQuery)
                               .filter((option) => !getTaskAssigneeUids(selectedTask).includes(option.uid))
                               .length === 0 ? (
-                              <div className="tasks-assignee-suggestion-empty">No matching account</div>
+                              <div className="tasks-assignee-suggestion-empty"><UiText id="No matching account" /></div>
                             ) : (
                               getAssigneeSearchResults(detailAssigneeQuery)
                                 .filter((option) => !getTaskAssigneeUids(selectedTask).includes(option.uid))
@@ -2062,14 +2039,14 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                                     key={option.uid}
                                     type="button"
                                     className="tasks-assignee-suggestion"
-                                    onMouseDown={(event) => {
-                                      event.preventDefault();
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => {
                                       setSelectedTask((prev) =>
                                         prev
                                           ? {
                                               ...prev,
-                                              assigneeUids: normalizeAssigneeUids([...getTaskAssigneeUids(prev), option.uid]),
-                                              assigneeUid: normalizeAssigneeUids([...getTaskAssigneeUids(prev), option.uid])[0] ?? null
+                                              assigneeUids: [option.uid],
+                                              assigneeUid: option.uid
                                             }
                                           : prev
                                       );
@@ -2093,10 +2070,10 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                             )}
                           </div>
                         )}
-                      </div>
+                      </div>}
                     </div>
                     <label>
-                      Status
+                      <UiText id="Status" />
                       <select
                         value={selectedTask.status}
                         onChange={(event) =>
@@ -2113,7 +2090,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       </select>
                     </label>
                     <label>
-                      Priority
+                      <UiText id="Priority" />
                       <select
                         value={selectedTask.priority}
                         onChange={(event) =>
@@ -2124,49 +2101,48 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       >
                         {priorities.map((item) => (
                           <option key={item} value={item}>
-                            {item}
+                            {t(item)}
                           </option>
                         ))}
                       </select>
                     </label>
+                    <DateRangeEditor
+                      label="Dates"
+                        startValue={selectedTask.dueStartDate ?? selectedTask.dueDate}
+                        endValue={selectedTask.dueEndDate ?? selectedTask.dueDate}
+                      endTimeValue={selectedTask.dueEndTime}
+                        onStartChange={(value) =>
+                          setSelectedTask((prev) =>
+                            prev
+                              ? { ...prev, dueStartDate: value }
+                              : prev
+                          )
+                        }
+                        onEndChange={(value) =>
+                          setSelectedTask((prev) =>
+                            prev
+                              ? { ...prev, dueEndDate: value, dueDate: value }
+                              : prev
+                          )
+                        }
+                        onStartTimeChange={(value) =>
+                          setSelectedTask((prev) =>
+                            prev
+                              ? { ...prev, dueStartTime: value }
+                              : prev
+                          )
+                        }
+                        onEndTimeChange={(value) =>
+                          setSelectedTask((prev) =>
+                            prev
+                              ? { ...prev, dueEndTime: value }
+                              : prev
+                          )
+                        }
+                      />
                   </div>
-                  <DateRangeEditor
-                    label="Dates"
-                      startValue={selectedTask.dueStartDate ?? selectedTask.dueDate}
-                      endValue={selectedTask.dueEndDate ?? selectedTask.dueDate}
-                    startTimeValue={selectedTask.dueStartTime}
-                    endTimeValue={selectedTask.dueEndTime}
-                      onStartChange={(value) =>
-                        setSelectedTask((prev) =>
-                          prev
-                            ? { ...prev, dueStartDate: value }
-                            : prev
-                        )
-                      }
-                      onEndChange={(value) =>
-                        setSelectedTask((prev) =>
-                          prev
-                            ? { ...prev, dueEndDate: value, dueDate: value }
-                            : prev
-                        )
-                      }
-                      onStartTimeChange={(value) =>
-                        setSelectedTask((prev) =>
-                          prev
-                            ? { ...prev, dueStartTime: value }
-                            : prev
-                        )
-                      }
-                      onEndTimeChange={(value) =>
-                        setSelectedTask((prev) =>
-                          prev
-                            ? { ...prev, dueEndTime: value }
-                            : prev
-                        )
-                      }
-                    />
                   <div className="rte-label">
-                    <span className="rte-label-text">Description</span>
+                    <span className="rte-label-text"><UiText id="Description" /></span>
                     <RichTextEditor
                       value={selectedTask.description}
                       onChange={(html) =>
@@ -2174,7 +2150,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                           prev ? { ...prev, description: html } : prev
                         )
                       }
-                      placeholder="Add a description..."
+                      placeholder={t("Add a description...")}
                     />
                   </div>
                 </div>
@@ -2203,10 +2179,10 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               {/* Right column: comments */}
               <div className="task-detail-right">
                 <div className="comment-section">
-                  <h3 className="comment-section-title">Comments</h3>
+                  <h3 className="comment-section-title"><UiText id="Comments" /></h3>
                   <div className="comment-list" ref={commentListRef}>
                     {comments.length === 0 && (
-                      <p className="comment-empty">No comments yet. Be the first!</p>
+                      <p className="comment-empty"><UiText id="No comments yet. Be the first!" /></p>
                     )}
                     {comments.map((comment) => {
                       const author = resolveAssigneeProfile(comment.authorUid);
@@ -2244,7 +2220,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                       className="comment-textarea"
                       value={commentBody}
                       onChange={(e) => setCommentBody(e.target.value)}
-                      placeholder="Write a comment..."
+                      placeholder={t("Write a comment...")}
                       rows={3}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !isSubmittingComment) {

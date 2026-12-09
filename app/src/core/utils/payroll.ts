@@ -1,7 +1,7 @@
 import type { EmployeeCompensation } from "../services/repositories/employee-profiles.repository";
 import type { OvertimeRequest } from "../services/repositories/employee-work.repository";
 import type { EmployeeRecord } from "../types/domain";
-import { probationEndDate } from "./employee-pay";
+import { employeeStartDate, probationEndDate } from "./employee-pay";
 import { overtimeAdjustments, overtimePercentage, requiredWorkMinutes, standardWorkdays, type DailyWorkTotal } from "./employee-work";
 
 function salaryOn(pay: EmployeeCompensation | undefined, date: string) {
@@ -59,9 +59,10 @@ export function monthlyPayroll(
   let incompleteEmployees = 0;
   for (const employee of employees) {
     const pay = compensation[employee.id];
-    const probation = (employee.probationStartDate || pay?.officialProfile?.probationDate ||
-      (employee.status === "probation" || employee.status === "active" ? employee.startDate : null))?.slice(0, 10);
-    const start = [employee.startDate?.slice(0, 10), probation].filter(Boolean).sort()[0] ?? employee.createdAt?.slice(0, 10);
+    const hireDate = employeeStartDate(employee, pay?.officialProfile?.probationDate);
+    const start = hireDate ?? employee.createdAt?.slice(0, 10);
+    const probation = employee.status === "probation" || employee.status === "active" ||
+      employee.probationStartDate || pay?.officialProfile?.probationDate ? hireDate : null;
     const end = pay?.officialProfile?.endDate?.slice(0, 10);
     if (!start || month < start.slice(0, 7) || (end && month > end.slice(0, 7)) || !payrollDays.length) continue;
 
