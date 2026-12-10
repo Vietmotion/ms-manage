@@ -10,7 +10,7 @@ import { financeSearchText } from "../finance/finance-search";
 
 export function BusinessCatalogPage({ catalog }: { catalog: CompanyCatalog }) {
   const { user } = useAuth();
-  if (catalog === "partners" && !canReadFinance(user)) return <Navigate to="/forbidden" replace />;
+  if ((catalog === "clients" && user?.accessTeam === "account") || (catalog === "partners" && !canReadFinance(user))) return <Navigate to="/forbidden" replace />;
   return <CatalogList key={catalog} catalog={catalog} canEdit={isCeo(user)} />;
 }
 

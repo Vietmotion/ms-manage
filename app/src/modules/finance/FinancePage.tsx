@@ -19,7 +19,7 @@ export function FinanceWorkspace() {
       {canReadFullFinance(user) && <NavLink to="/finance" end className={tabClass}><UiText id="Report" /></NavLink>}
       <NavLink to="/finance/projects" className={tabClass}><UiText id="Projects" /></NavLink>
       <NavLink to="/finance/outsourcing" className={tabClass}>Outsourcing</NavLink>
-      {canReadFullFinance(user) && <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>}
+      <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>
     </nav>
     <Outlet />
   </div>;
@@ -28,12 +28,12 @@ export function FinanceWorkspace() {
 export function FinancePage() {
   const { user } = useAuth();
   if (!user) return null;
-  return <FinanceLedger key={user.uid + String(canManageFinance(user))} uid={user.uid} canEdit={canManageFinance(user)} />;
+  return <FinanceLedger key={user.uid + String(canManageFinance(user))} uid={user.uid} canEdit={canManageFinance(user)} canEditProjects={canReadFinance(user)} />;
 }
 
 type ReceiptAction = { jobId: string; entry?: FinanceEntry; remove?: boolean };
 
-function FinanceLedger({ uid, canEdit }: { uid: string; canEdit: boolean }) {
+function FinanceLedger({ uid, canEdit, canEditProjects }: { uid: string; canEdit: boolean; canEditProjects: boolean }) {
   const [entries, setEntries] = useState<FinanceEntry[] | null>(null);
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [projects, setProjects] = useState<FinanceProject[] | null>(null);
@@ -104,7 +104,7 @@ function FinanceLedger({ uid, canEdit }: { uid: string; canEdit: boolean }) {
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {notice && <p role="status">{notice}</p>}
     {jobs && projects && entries
-      ? <FinanceProjects uid={uid} canEdit={canEdit} jobs={jobs} projects={new Map(projects.map((project) => [project.jobId, project]))} entries={entries}
+      ? <FinanceProjects uid={uid} canEdit={canEditProjects} canCreate={canEdit} jobs={jobs} projects={new Map(projects.map((project) => [project.jobId, project]))} entries={entries}
           outsourceTotals={outsourceTotals}
           onReceipt={(jobId, entry) => open({ jobId, entry })}
           onDeleteReceipt={(entry) => open({ jobId: entry.jobId, entry, remove: true })} />

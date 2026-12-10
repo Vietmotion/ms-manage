@@ -377,9 +377,11 @@ service cloud.firestore {
 
     match /financeProjects/{jobId} {
       allow read: if canManageFinance() || hasAccessTeam(['admin', 'account']);
-      allow create: if canManageFinance() && validFinanceProject(jobId, request.resource.data) && request.resource.data.revision == 1;
-      allow update: if canManageFinance() && validFinanceProject(jobId, request.resource.data) &&
-        request.resource.data.revision == resource.data.revision + 1;
+      allow create: if (canManageFinance() || (hasAccessTeam(['account']) &&
+        exists(/databases/$(database)/documents/jobs/$(jobId)))) &&
+        validFinanceProject(jobId, request.resource.data) && request.resource.data.revision == 1;
+      allow update: if (canManageFinance() || hasAccessTeam(['account'])) && validFinanceProject(jobId, request.resource.data) &&
+        request.resource.data.revision == resource.data.get('revision', 0) + 1;
     }
 
     function validOutsourcePayment(payment) {
@@ -445,9 +447,9 @@ service cloud.firestore {
     }
 
     match /financeExpenses/{expenseId} {
-      allow read: if canManageFinance() || hasAccessTeam(['admin']);
+      allow read: if canManageFinance();
       allow delete: if canManageFinance();
-      allow create: if canManageFinance() && validFinanceExpense(request.resource.data) && request.resource.data.revision == 1;
+      allow create: if (canManageFinance() || hasAccessTeam(['account'])) && validFinanceExpense(request.resource.data) && request.resource.data.revision == 1;
       allow update: if canManageFinance() && validFinanceExpense(request.resource.data) &&
         request.resource.data.revision == resource.data.revision + 1;
     }

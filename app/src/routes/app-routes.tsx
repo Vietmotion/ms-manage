@@ -20,7 +20,7 @@ import { ExpensesPage } from "../modules/finance/ExpensesPage";
 import { FinanceReportPage } from "../modules/finance/FinanceReportPage";
 import { LoginManagementPage } from "../modules/hr/LoginManagementPage";
 import { useAuth } from "../core/hooks/useAuth";
-import { canReadFullFinance } from "../core/types/auth";
+import { canReadFinance, canReadFullFinance } from "../core/types/auth";
 
 function FinanceIndex() {
   const { user } = useAuth();
@@ -29,7 +29,7 @@ function FinanceIndex() {
 
 function FinanceExpenses() {
   const { user } = useAuth();
-  return canReadFullFinance(user) ? <ExpensesPage /> : <Navigate to="/forbidden" replace />;
+  return canReadFinance(user) ? <ExpensesPage /> : <Navigate to="/forbidden" replace />;
 }
 
 function ForbiddenPage() {

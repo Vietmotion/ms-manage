@@ -23,6 +23,7 @@ const projectPhase = (job: JobRecord) => job.phase ?? (job.status === "archived"
 
 interface Props {
   canEdit: boolean;
+  canCreate: boolean;
   uid: string;
   jobs: JobRecord[];
   projects: Map<string, FinanceProject>;
@@ -32,7 +33,7 @@ interface Props {
   onDeleteReceipt: (entry: FinanceEntry) => void;
 }
 
-export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsourceTotals, onReceipt, onDeleteReceipt }: Props) {
+export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entries, outsourceTotals, onReceipt, onDeleteReceipt }: Props) {
   const [editor, setEditor] = useState<JobRecord | "new" | null>(null);
   const [finance, setFinance] = useState<FinanceProject>();
   const [busy, setBusy] = useState(false);
@@ -65,7 +66,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || !editor || busy) return;
+    if (!canEdit || !editor || busy || (editor === "new" && !canCreate)) return;
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? "").trim();
     setError("");
@@ -81,13 +82,15 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
       if (rewardDate && receivedDate && rewardDate < receivedDate) throw new Error("Ngày reward phải từ ngày brief trở đi.");
       const customer = read("customer");
       const clientRecord = findCompany(catalog, customer);
+      const customerName = clientRecord?.company ?? (current?.customerTag && current.customer === customer
+        ? customer : names.get(companyTag(customer)) ?? customer);
       const name = read("name");
       if (jobs.some((job) => job.id !== current?.id && exactName(job.name) === exactName(name))) {
         throw new Error("Tên job đã có. Hãy mở job đã được gợi ý hoặc dùng tên khác.");
       }
       await saveJob({
         name,
-        customer: names.get(companyTag(customer)) ?? customer,
+        customer: customerName,
         ...(clientRecord ? { customerTag: clientRecord.id } : current?.customerTag && current.customer !== customer ? { customerTag: null } : {}),
         receivedDate,
         phase: read("phase") as JobPhase
@@ -98,7 +101,9 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
       setNotice(current ? "Đã cập nhật dự án." : "Đã tạo dự án và cấp mã job.");
       dialog.current?.close();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Không thể lưu dự án.");
+      setError(failure && typeof failure === "object" && "code" in failure && failure.code === "permission-denied"
+        ? "Firestore từ chối lưu dự án. Kiểm tra quyền tài khoản và quy tắc đang áp dụng."
+        : failure instanceof Error ? failure.message : "Không thể lưu dự án.");
     } finally {
       setBusy(false);
     }
@@ -124,7 +129,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
 
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2><UiText id="Projects" /></h2>
-      {canEdit && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
+      {canCreate && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
     </header>
     <div className="form-grid finance-filters">
       <label><UiText id="Search projects" /> <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
@@ -164,7 +169,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
             <summary>{money(received)} · {receipts.length} đợt</summary>
             <ol>{receipts.map((entry) => <li key={entry.id}>
               <p>{showDate(entry.date)} · {money(entry.amount)}{entry.note && ` · ${entry.note}`}</p>
-              {canEdit && <div className="inline-actions">
+              {canCreate && <div className="inline-actions">
                 <button type="button" className="ghost-btn" aria-label="Sửa khoản thu" onClick={() => onReceipt(job.id, entry)}>Sửa</button>
                 <button type="button" className="ghost-btn" aria-label="Xoá khoản thu" onClick={() => onDeleteReceipt(entry)}>Xoá</button>
               </div>}
@@ -175,7 +180,7 @@ export function FinanceProjects({ uid, canEdit, jobs, projects, entries, outsour
           {shown("notes") && <td><FinanceNotes notes={project?.notes} /></td>}
           {shown("actions") && <td><div className="inline-actions">
             <button type="button" className="ghost-btn" onClick={() => open(job)}>Sửa</button>
-            <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>
+            {canCreate && <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>}
           </div></td>}
         </tr>;
       })}</tbody>

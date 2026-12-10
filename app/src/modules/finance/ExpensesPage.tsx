@@ -2,7 +2,7 @@ import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
-import { canManageFinance } from "../../core/types/auth";
+import { canManageFinance, canReadFinance } from "../../core/types/auth";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { deleteExpense, expenseCategories, expenseMethods, saveExpense, subscribeExpenses, type Expense } from "../../core/services/repositories/expense.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
@@ -19,6 +19,7 @@ export function ExpensesPage() {
   const t = useUiText();
   const { user } = useAuth();
   const canEdit = canManageFinance(user);
+  const canAdd = canReadFinance(user);
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState("");
@@ -31,7 +32,10 @@ export function ExpensesPage() {
   const [notice, setNotice] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => subscribeExpenses(setExpenses, () => setLoadError("Không tải được danh sách khoản chi.")), []);
+  useEffect(() => {
+    if (!canEdit) return;
+    return subscribeExpenses(setExpenses, () => setLoadError("Không tải được danh sách khoản chi."));
+  }, [canEdit]);
 
   useEffect(() => {
     if (editor && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -48,7 +52,7 @@ export function ExpensesPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || !editor || busy) return;
+    if (!editor || busy || (editor === "new" ? !canAdd : !canEdit)) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
     setFormError("");
@@ -94,41 +98,43 @@ export function ExpensesPage() {
 
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2><UiText id="Expenses" /></h2>
-      {canEdit && <button type="button" className="primary-btn" disabled={!expenses || busy} onClick={() => open("new")}>Thêm khoản chi</button>}
+      {canAdd && <button type="button" className="primary-btn" disabled={(canEdit && !expenses) || busy} onClick={() => open("new")}>Thêm khoản chi</button>}
     </header>
-    <div className="form-grid finance-filters">
-      <label><UiText id="Search expenses" /> <input type="search" placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-      <label><UiText id="Month" /> <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
-      <label><UiText id="Expense type" /> <select value={category} onChange={(event) => setCategory(event.target.value)}>
-        <option value="">Tất cả loại chi</option>
-        {categories.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-      </select></label>
-      <label><UiText id="Payment method" /> <select value={method} onChange={(event) => setMethod(event.target.value)}>
-        <option value="">Tất cả hình thức</option>
-        {methods.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
-      </select></label>
-      <ColumnPicker columns={columns.filter(({ id }) => id !== "expense")} visibility={columnVisibility} />
-    </div>
-    {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {notice && <p role="status">{notice}</p>}
-    {visible.length ? <div className="hr-scroll"><table className="hr-table">
-      <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
-        <th key={id} scope="col">{t(label)}</th>
-      ))}</tr></thead>
-      <tbody>{visible.map((expense) => <tr key={expense.id}>
-        {shown("date") && <td>{expense.date.split("-").reverse().join("/")}</td>}
-        <th scope="row">{expense.name}</th>
-        {shown("category") && <td>{expenseCategories[expense.category]}</td>}
-        {shown("method") && <td>{expenseMethods[expense.method]}</td>}
-        {shown("amount") && <td>{vnd.format(expense.amount)}</td>}
-        {shown("notes") && <td><FinanceNotes notes={expense.notes} /></td>}
-        {shown("actions") && <td><div className="inline-actions">
-          <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: false })}>Sửa</button>
-          <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: true })}>Xoá</button>
-        </div></td>}
-      </tr>)}</tbody>
-    </table></div> : !loadError && <p className="muted">{expenses?.length ? "Không có khoản chi phù hợp."
-      : expenses ? "Chưa có khoản chi." : "Đang tải khoản chi…"}</p>}
+    {canEdit && <>
+      <div className="form-grid finance-filters">
+        <label><UiText id="Search expenses" /> <input type="search" placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label><UiText id="Month" /> <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
+        <label><UiText id="Expense type" /> <select value={category} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">Tất cả loại chi</option>
+          {categories.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
+        </select></label>
+        <label><UiText id="Payment method" /> <select value={method} onChange={(event) => setMethod(event.target.value)}>
+          <option value="">Tất cả hình thức</option>
+          {methods.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
+        </select></label>
+        <ColumnPicker columns={columns.filter(({ id }) => id !== "expense")} visibility={columnVisibility} />
+      </div>
+      {loadError && <p className="error-text" role="alert">{loadError}</p>}
+      {visible.length ? <div className="hr-scroll"><table className="hr-table">
+        <thead><tr>{columns.filter(({ id }) => shown(id)).map(({ id, label }) => (
+          <th key={id} scope="col">{t(label)}</th>
+        ))}</tr></thead>
+        <tbody>{visible.map((expense) => <tr key={expense.id}>
+          {shown("date") && <td>{expense.date.split("-").reverse().join("/")}</td>}
+          <th scope="row">{expense.name}</th>
+          {shown("category") && <td>{expenseCategories[expense.category]}</td>}
+          {shown("method") && <td>{expenseMethods[expense.method]}</td>}
+          {shown("amount") && <td>{vnd.format(expense.amount)}</td>}
+          {shown("notes") && <td><FinanceNotes notes={expense.notes} /></td>}
+          {shown("actions") && <td><div className="inline-actions">
+            <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: false })}>Sửa</button>
+            <button type="button" className="ghost-btn" onClick={() => open({ expense, remove: true })}>Xoá</button>
+          </div></td>}
+        </tr>)}</tbody>
+      </table></div> : !loadError && <p className="muted">{expenses?.length ? "Không có khoản chi phù hợp."
+        : expenses ? "Chưa có khoản chi." : "Đang tải khoản chi…"}</p>}
+    </>}
     {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="expense-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="expense-editor">{removing ? "Xoá khoản chi" : current ? "Sửa khoản chi" : "Thêm khoản chi"}</h2></header>

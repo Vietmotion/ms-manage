@@ -11,7 +11,7 @@ export function WorkWorkspace() {
     <nav className="ms-work-tabs hr-workspace-tabs" aria-label="Công việc và danh mục job">
       <NavLink to="/my-work" end className={tabClass}><UiText id="My Dashboard" /></NavLink>
       <NavLink to="/my-work/jobs" className={tabClass}><UiText id="Job catalog" /></NavLink>
-      <NavLink to="/my-work/clients" className={tabClass}><UiText id="Client catalog" /></NavLink>
+      {user?.accessTeam !== "account" && <NavLink to="/my-work/clients" className={tabClass}><UiText id="Client catalog" /></NavLink>}
       {canReadFinance(user) && <NavLink to="/my-work/partners" className={tabClass}><UiText id="Partner catalog" /></NavLink>}
       {isCeo(user) && <NavLink to="/my-work/access" className={tabClass}><UiText id="Login management" /></NavLink>}
     </nav>
