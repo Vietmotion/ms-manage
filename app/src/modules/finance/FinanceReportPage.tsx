@@ -64,6 +64,7 @@ export function FinanceReportPage() {
   const t = useUiText();
   const { user } = useAuth();
   const clientCatalog = useCompanies("clients");
+  const partnerCatalog = useCompanies("partners");
   const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
   const [compensation, setCompensation] = useState<Record<string, EmployeeCompensation> | null>(null);
   const [overtime, setOvertime] = useState<OvertimeRequest[] | null>(null);
@@ -76,7 +77,7 @@ export function FinanceReportPage() {
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [entries, setEntries] = useState<FinanceEntry[] | null>(null);
   const [projects, setProjects] = useState<FinanceProject[] | null>(null);
-  const [outsourcing, setOutsourcing] = useState<OutsourceContract[] | null>(null);
+  const [outsourceRecords, setOutsourcing] = useState<OutsourceContract[] | null>(null);
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
   const [error, setError] = useState("");
 
@@ -103,6 +104,10 @@ export function FinanceReportPage() {
     return () => stop.forEach((unsubscribe) => unsubscribe());
   }, [user]);
 
+  const outsourcing = outsourceRecords?.map((contract) => ({
+    ...contract,
+    supplier: findCompany(partnerCatalog, contract.supplier, contract.supplierTag)?.company ?? contract.supplier
+  }));
   const report = jobs && entries && projects && outsourcing && expenses
     ? summarizeFinance(groupByYear ? year : month, entries, projects, outsourcing, expenses) : null;
   const jobMap = new Map(jobs?.map((job) => [job.id, job]));
@@ -158,8 +163,9 @@ export function FinanceReportPage() {
   const customerTotals = new Map<string, { name: string; revenue: number }>();
   for (const row of report?.rows ?? []) {
     if (!row.revenue) continue;
-    const customerName = jobMap.get(row.id)?.customer?.trim() ?? "";
-    const match = findCompany(clientCatalog, customerName);
+    const job = jobMap.get(row.id);
+    const customerName = job?.customer?.trim() ?? "";
+    const match = findCompany(clientCatalog, customerName, job?.customerTag);
     const name = match?.company ?? (customerName || "Chưa có khách hàng");
     const key = match?.id ?? companyTag(name);
     const customer = customerTotals.get(key) ?? { name, revenue: 0 };

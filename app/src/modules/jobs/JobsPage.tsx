@@ -20,7 +20,8 @@ export function JobsPage() {
   const [account, setAccount] = useState(false);
   const [editing, setEditing] = useState<JobRecord | "new" | null>(null);
   const catalog = useCompanies("clients");
-  const names = clientNames(catalog, (jobs ?? []).map((job) => job.customer ?? ""));
+  const customerLabel = (job: JobRecord) => findCompany(catalog, job.customer ?? "", job.customerTag)?.company ?? job.customer ?? "";
+  const names = clientNames(catalog, (jobs ?? []).map(customerLabel));
   const [search, setSearch] = useState("");
   const [phaseFilter, setPhaseFilter] = useState("");
   const [error, setError] = useState("");
@@ -103,7 +104,7 @@ export function JobsPage() {
 
   const keyword = search.trim().toLowerCase();
   const visible = jobs?.filter((job) => (!phaseFilter || phaseFilter === displayPhase(job)) &&
-    [job.name, job.id, job.code ?? "", job.customer ?? ""].some((value) => value.toLowerCase().includes(keyword))) ?? [];
+    [job.name, job.id, job.code ?? "", customerLabel(job)].some((value) => value.toLowerCase().includes(keyword))) ?? [];
   return <section className="panel stack-gap hr-page">
     <div className="ms-work-heading">
       <h2><UiText id="Job catalog" /></h2>
@@ -132,9 +133,9 @@ export function JobsPage() {
         {editing !== "new" && <p>Mã job: <strong>{jobDisplayId(editing)}</strong></p>}
         <div className="ms-work-two">
           <label>Ngày nhận job <input type="date" name="receivedDate" defaultValue={editing === "new" ? employmentDate() : editing.receivedDate ?? ""} /></label>
-          <ClientNameField names={names} current={editing === "new" ? "" : editing.customer} busy={busy} />
+          <ClientNameField names={names} current={editing === "new" ? "" : customerLabel(editing)} busy={busy} />
         </div>
-        <JobNameField label="Tên job" jobs={jobs ?? []} current={editing === "new" ? undefined : editing} busy={busy} onPick={openEditor} />
+        <JobNameField customerLabel={customerLabel} label="Tên job" jobs={jobs ?? []} current={editing === "new" ? undefined : editing} busy={busy} onPick={openEditor} />
         <label><UiText id="Status" /> <select name="phase" defaultValue={editing === "new" ? "contact" : displayPhase(editing)} required>
           <option value="" disabled>Chọn trạng thái</option>
           {Object.entries(jobPhases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -150,7 +151,7 @@ export function JobsPage() {
       <thead><tr><th scope="col">Ngày nhận job</th><th scope="col"><UiText id="Client" /></th><th scope="col">Tên job</th><th scope="col">Mã job</th><th scope="col"><UiText id="Status" /></th>{canManage && <th scope="col"><UiText id="Actions" /></th>}</tr></thead>
       <tbody>{visible.map((job) => <tr key={job.id}>
         <td>{job.receivedDate?.split("-").reverse().join("/") || "—"}</td>
-        <td>{job.customer || "—"}</td><th scope="row">{job.name}</th><td><code title={job.code ?? job.id}>{jobDisplayId(job)}</code></td><td><span className="hr-status">{job.phase ? jobPhases[job.phase] : job.status === "active" ? jobPhases.in_progress : "Đã lưu trữ"}</span></td>
+        <td>{customerLabel(job) || "—"}</td><th scope="row">{job.name}</th><td><code title={job.code ?? job.id}>{jobDisplayId(job)}</code></td><td><span className="hr-status">{job.phase ? jobPhases[job.phase] : job.status === "active" ? jobPhases.in_progress : "Đã lưu trữ"}</span></td>
         {canManage && <td><button type="button" className="ghost-btn" disabled={busy} onClick={() => openEditor(job)}>Chỉnh sửa</button></td>}
       </tr>)}</tbody>
     </table></div>

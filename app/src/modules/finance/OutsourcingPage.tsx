@@ -3,7 +3,7 @@ import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
-import { canManageFinance } from "../../core/types/auth";
+import { canManageFinance, canReadFinance } from "../../core/types/auth";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { deleteOutsource, outsourcePaid, paymentSlots, saveOutsource, subscribeOutsourcing, type OutsourceContract } from "../../core/services/repositories/outsourcing.repository";
@@ -19,7 +19,9 @@ export function OutsourcingPage() {
   const t = useUiText();
   const { user } = useAuth();
   const canEdit = canManageFinance(user);
+  const canCreate = canReadFinance(user);
   const catalog = useCompanies("partners");
+  const supplierLabel = (contract: OutsourceContract) => findCompany(catalog, contract.supplier, contract.supplierTag)?.company ?? contract.supplier;
   const [contracts, setContracts] = useState<OutsourceContract[] | null>(null);
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -53,7 +55,7 @@ export function OutsourcingPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || !editor || busy) return;
+    if (!editor || !(editor === "new" ? canCreate : canEdit) || busy) return;
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? "").trim();
     setBusy(true);
@@ -97,7 +99,7 @@ export function OutsourcingPage() {
     const paid = outsourcePaid(contract);
     const status = paid === 0 ? "unpaid" : paid < contract.amount ? "partial" : "paid";
     return (!jobFilter || contract.jobId === jobFilter) && (!paymentFilter || status === paymentFilter) &&
-      [jobLabel(contract.jobId), contract.jobId, contract.supplier].some((value) => financeSearchText(value).includes(keyword));
+      [jobLabel(contract.jobId), contract.jobId, supplierLabel(contract)].some((value) => financeSearchText(value).includes(keyword));
   }) ?? [];
 
   const columnVisibility = useColumnVisibility();
@@ -117,7 +119,7 @@ export function OutsourcingPage() {
 
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2>Outsourcing</h2>
-      {canEdit && <button type="button" className="primary-btn" disabled={!jobs?.length || !contracts || busy}
+      {canCreate && <button type="button" className="primary-btn" disabled={!jobs?.length || !contracts || busy}
         onClick={() => open("new")}>Thêm khoản outsource</button>}
     </header>
     <div className="form-grid finance-filters">
@@ -144,7 +146,7 @@ export function OutsourcingPage() {
       ))}</tr></thead>
       <tbody>{visible.map((contract) => <tr key={contract.id}>
         <th scope="row">{jobLabel(contract.jobId)}</th>
-        {shown("supplier") && <td>{contract.supplier}</td>}{shown("signed") && <td>{displayDate(contract.signedDate)}</td>}
+        {shown("supplier") && <td>{supplierLabel(contract)}</td>}{shown("signed") && <td>{displayDate(contract.signedDate)}</td>}
         {shown("amount") && <td>{vnd.format(contract.amount)}</td>}
         {paymentSlots.filter(shown).map((slot) => {
           const payment = contract[slot];
@@ -163,11 +165,11 @@ export function OutsourcingPage() {
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="outsourcing-editor">{removing ? "Xoá khoản outsource" : current ? "Sửa khoản outsource" : "Thêm khoản outsource"}</h2></header>
       <form className="form-grid" onSubmit={submit}>
-        {removing && current ? <p>{jobLabel(current.jobId)} · {current.supplier} · {vnd.format(current.amount)}</p> : <>
+        {removing && current ? <p>{jobLabel(current.jobId)} · {supplierLabel(current)} · {vnd.format(current.amount)}</p> : <>
           <label>Job <select name="jobId" defaultValue={current?.jobId ?? ""} required>
             <option value="" disabled>Chọn job</option>{jobs?.map((job) => <option key={job.id} value={job.id}>{jobLabel(job.id)}</option>)}
           </select></label>
-          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current?.supplier} required /></label>
+          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current ? supplierLabel(current) : ""} required /></label>
           <div className="ms-work-two">
             <label>Ngày ký hợp đồng <input type="date" name="signedDate" defaultValue={current?.signedDate ?? employmentDate()} required /></label>
             <label>Số tiền sau VAT/PIT <MoneyInput name="amount" amount={current?.amount} required /></label>

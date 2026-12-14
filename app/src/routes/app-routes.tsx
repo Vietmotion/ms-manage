@@ -65,6 +65,7 @@ export function AppRoutes() {
           <Route path="projects" element={<FinancePage />} />
           <Route path="outsourcing" element={<OutsourcingPage />} />
           <Route path="expenses" element={<FinanceExpenses />} />
+          <Route path="clients" element={<BusinessCatalogPage catalog="clients" />} />
         </Route>
         <Route path="/my-work" element={<WorkWorkspace />}>
           <Route index element={<MyWorkPage />} />

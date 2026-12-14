@@ -10,11 +10,11 @@ import { financeSearchText } from "../finance/finance-search";
 
 export function BusinessCatalogPage({ catalog }: { catalog: CompanyCatalog }) {
   const { user } = useAuth();
-  if ((catalog === "clients" && user?.accessTeam === "account") || (catalog === "partners" && !canReadFinance(user))) return <Navigate to="/forbidden" replace />;
-  return <CatalogList key={catalog} catalog={catalog} canEdit={isCeo(user)} />;
+  if (catalog === "partners" && !canReadFinance(user)) return <Navigate to="/forbidden" replace />;
+  return <CatalogList key={catalog} catalog={catalog} canCreate={canReadFinance(user)} canEdit={isCeo(user)} />;
 }
 
-function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: boolean }) {
+function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog; canCreate: boolean; canEdit: boolean }) {
   const [records, setRecords] = useState<CompanyRecord[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -53,14 +53,14 @@ function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: b
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || busy || loadError) return;
+    if (!editor || !(current ? canEdit : canCreate) || busy || loadError) return;
     const form = new FormData(event.currentTarget);
     const read = (name: string) => String(form.get(name) ?? "").trim();
     setBusy(true);
     setError("");
     try {
       await saveCompany(catalog, {
-        company: current?.company ?? read("company"),
+        company: read("company"),
         contact: read("contact"), phone: read("phone"), email: read("email"),
         highlight: read("highlight"), referral: read("referral"),
       }, current);
@@ -69,6 +69,8 @@ function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: b
       const message = failure instanceof Error ? failure.message : "";
       if (message.startsWith("Công ty đã có") || message.startsWith("Kiểm tra tên công ty")) {
         setError(message);
+      } else if (typeof failure === "object" && failure !== null && "code" in failure && failure.code === "permission-denied") {
+        setError("Firebase từ chối lưu. Hãy kiểm tra quyền tài khoản và phiên bản quy tắc danh mục trên Firebase.");
       } else {
         setError("Không lưu được hồ sơ. Hãy tải lại trang rồi thử lại.");
       }
@@ -80,7 +82,7 @@ function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: b
   return <section className="panel stack-gap">
     <header className="ms-work-heading">
       <h2><UiText id={isClients ? "Client catalog" : "Partner catalog"} /></h2>
-      {canEdit && <button type="button" className="primary-btn" disabled={records === null || Boolean(loadError)} onClick={() => open("new")}>
+      {canCreate && <button type="button" className="primary-btn" disabled={records === null || Boolean(loadError)} onClick={() => open("new")}>
         {isClients ? "Thêm khách hàng" : "Thêm đối tác"}
       </button>}
     </header>
@@ -110,15 +112,15 @@ function CatalogList({ catalog, canEdit }: { catalog: CompanyCatalog; canEdit: b
       </table></div>}
     {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="company-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
-      <h2 id="company-editor">{current ? "Chỉnh sửa liên hệ" : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
+      <h2 id="company-editor">{current ? "Chỉnh sửa công ty" : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
-        {current ? <label>Công ty <input value={current.company} readOnly /></label>
-          : <NameSuggestions name="company" label="Công ty" busy={busy}
+        <NameSuggestions name="company" label="Công ty" initial={current?.company} currentId={current?.id} busy={busy}
             candidates={companies.map((record) => ({ id: record.id, name: record.company, context: record.contact }))}
             onPick={(id) => {
               const record = companies.find((item) => item.id === id);
-              if (record) open(record);
-            }} />}
+              if (record && canEdit) open(record);
+              else if (record) setError("Công ty đã có trong danh mục. Hãy chọn tên này trên bảng nhập liệu.");
+            }} />
         {columns.map(({ id, label }) => <label key={id}>{label}
           <input name={id} type={id === "email" ? "email" : id === "phone" ? "tel" : "text"}
             maxLength={500} defaultValue={current?.[id]} />

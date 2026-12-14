@@ -44,12 +44,13 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
   const [clientFilter, setClientFilter] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const catalog = useCompanies("clients");
-  const names = clientNames(catalog, jobs.map((job) => job.customer ?? ""));
+  const customerLabel = (job: JobRecord) => findCompany(catalog, job.customer ?? "", job.customerTag)?.company ?? job.customer ?? "";
+  const names = clientNames(catalog, jobs.map(customerLabel));
   const clients = [...names.values()].sort((a, b) => a.localeCompare(b, "vi"));
   const keyword = financeSearchText(search);
   const visible = jobs.filter((job) => (!statusFilter || projectPhase(job) === statusFilter) &&
-    (!clientFilter || companyTag(job.customer ?? "") === companyTag(clientFilter)) &&
-    [job.name, job.code ?? "", job.id, job.customer ?? ""].some((value) => financeSearchText(value).includes(keyword)));
+    (!clientFilter || companyTag(customerLabel(job)) === companyTag(clientFilter)) &&
+    [job.name, job.code ?? "", job.id, customerLabel(job)].some((value) => financeSearchText(value).includes(keyword)));
 
   useEffect(() => {
     if (editor && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -160,7 +161,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
         const phase = projectPhase(job);
         return <tr key={job.id}>
           <th scope="row">{job.name} <small>· {jobDisplayId(job)}</small></th>
-          {shown("client") && <td>{job.customer || "—"}</td>}
+          {shown("client") && <td>{customerLabel(job) || "—"}</td>}
           {shown("brief") && <td>{showDate(job.receivedDate ?? job.createdDate)}</td>}
           {shown("reward") && <td>{showDate(project?.rewardDate)}</td>}
           {shown("invoiceCode") && <td>{project?.invoiceCode || "—"}</td>}
@@ -193,8 +194,8 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
       <header className="modal-topbar"><h2 id="finance-project-editor">{current ? "Sửa dự án" : "Thêm dự án"}</h2></header>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
         {current && <p>Mã job {jobDisplayId(current)}</p>}
-        <JobNameField label="Tên dự án" jobs={jobs} current={current} busy={busy} onPick={open} />
-        <ClientNameField names={names} current={current?.customer} busy={busy} />
+        <JobNameField customerLabel={customerLabel} label="Tên dự án" jobs={jobs} current={current} busy={busy} onPick={open} />
+        <ClientNameField names={names} current={current ? customerLabel(current) : ""} busy={busy} />
         <div className="ms-work-two">
           <label>Ngày brief <input type="date" name="receivedDate" defaultValue={current ? current.receivedDate ?? "" : employmentDate()} /></label>
           <label>Ngày reward <input type="date" name="rewardDate" defaultValue={finance?.rewardDate ?? ""} /></label>

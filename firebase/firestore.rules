@@ -355,7 +355,8 @@ service cloud.firestore {
         (!('receivedDate' in data) || data.receivedDate == null || workDate(data.receivedDate)) &&
         (!('customer' in data) || (data.customer is string && data.customer.size() <= 120)) &&
         (data.get('customerTag', null) == null || (data.customerTag is string &&
-          get(/databases/$(database)/documents/clientCatalog/$(data.customerTag)).data.company == data.customer)) &&
+          (get(/databases/$(database)/documents/clientCatalog/$(data.customerTag)).data.company == data.customer ||
+            (resource != null && resource.data.get('customerTag', null) == data.customerTag && resource.data.customer == data.customer)))) &&
         (!('phase' in data) || (data.phase in ['contact', 'awaiting_reward', 'rewarded', 'in_progress', 'acceptance', 'completed', 'canceled'] &&
           data.status == (data.phase == 'canceled' ? 'archived' : 'active'))) &&
         getAfter(/databases/$(database)/documents/jobNames/$(data.nameKey)).data.jobId == jobId;
@@ -421,7 +422,8 @@ service cloud.firestore {
         data.jobId is string && exists(/databases/$(database)/documents/jobs/$(data.jobId)) &&
         data.supplier is string && data.supplier.trim().size() > 0 && data.supplier.size() <= 120 &&
         (!('supplierTag' in data) || (data.supplierTag is string &&
-          get(/databases/$(database)/documents/partnerCatalog/$(data.supplierTag)).data.company == data.supplier)) &&
+          (get(/databases/$(database)/documents/partnerCatalog/$(data.supplierTag)).data.company == data.supplier ||
+            (resource != null && resource.data.get('supplierTag', null) == data.supplierTag && resource.data.supplier == data.supplier)))) &&
         workDate(data.signedDate) && data.amount is int && data.amount > 0 && data.amount <= 1000000000000 &&
         validOutsourcePayment(data.payment1) && validOutsourcePayment(data.payment2) && validOutsourcePayment(data.payment3) &&
         outsourcePaymentAmount(data.payment1) + outsourcePaymentAmount(data.payment2) + outsourcePaymentAmount(data.payment3) <= data.amount &&
@@ -439,22 +441,35 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function canCreateCompany() {
+      return canManageFinance() || hasAccessTeam(['account']);
+    }
+
+    match /companyNameClaims/{catalog}/names/{nameId} {
+      allow get: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && canCreateCompany();
+      allow create: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && isCeo() &&
+        request.resource.data.keys().hasOnly(['companyId']) && request.resource.data.companyId is string &&
+        existsAfter(/databases/$(database)/documents/$(catalog)/$(request.resource.data.companyId));
+    }
+
     match /clientCatalog/{companyId} {
       allow read: if signedIn();
-      allow create: if isCeo() && validCompanyRecord(request.resource.data);
-      allow update: if isCeo() && validCompanyRecord(request.resource.data) && request.resource.data.company == resource.data.company;
+      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data) &&
+        !exists(/databases/$(database)/documents/companyNameClaims/clientCatalog/names/$(companyId));
+      allow update: if isCeo() && validCompanyRecord(request.resource.data);
     }
 
     match /partnerCatalog/{companyId} {
       allow read: if canManageFinance() || hasAccessTeam(['account']);
-      allow create: if isCeo() && validCompanyRecord(request.resource.data);
-      allow update: if isCeo() && validCompanyRecord(request.resource.data) && request.resource.data.company == resource.data.company;
+      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data) &&
+        !exists(/databases/$(database)/documents/companyNameClaims/partnerCatalog/names/$(companyId));
+      allow update: if isCeo() && validCompanyRecord(request.resource.data);
     }
 
     match /outsourceContracts/{contractId} {
       allow read: if canManageFinance() || hasAccessTeam(['admin', 'account']);
       allow delete: if canManageFinance();
-      allow create: if canManageFinance() && validOutsourceContract(request.resource.data) && request.resource.data.revision == 1;
+      allow create: if canCreateCompany() && validOutsourceContract(request.resource.data) && request.resource.data.revision == 1;
       allow update: if canManageFinance() && validOutsourceContract(request.resource.data) &&
         request.resource.data.revision == resource.data.revision + 1;
     }

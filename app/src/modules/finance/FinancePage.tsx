@@ -20,6 +20,7 @@ export function FinanceWorkspace() {
       <NavLink to="/finance/projects" className={tabClass}><UiText id="Projects" /></NavLink>
       <NavLink to="/finance/outsourcing" className={tabClass}>Outsourcing</NavLink>
       <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>
+      {user?.accessTeam === "account" && <NavLink to="/finance/clients" className={tabClass}><UiText id="Client catalog" /></NavLink>}
     </nav>
     <Outlet />
   </div>;

@@ -32,13 +32,25 @@ export async function saveCompany(catalog: CompanyCatalog, fields: CompanyFields
     throw new Error("Kiểm tra tên công ty và độ dài thông tin liên hệ.");
   }
   const id = current?.id ?? companyTag(company);
-  const ref = doc(db, companyCollections[catalog], id);
+  const collectionName = companyCollections[catalog];
+  const ref = doc(db, collectionName, id);
+  const nameId = companyTag(company);
+  const nameKeyChanged = !current || companyTag(current.company) !== nameId;
+  const claimRef = doc(db, "companyNameClaims", collectionName, "names", nameId);
   await runTransaction(db, async (transaction) => {
-    const existing = await transaction.get(ref);
+    const [existing, namedRecord, claim] = await Promise.all([
+      transaction.get(ref),
+      nameKeyChanged && id !== nameId ? transaction.get(doc(db, collectionName, nameId)) : null,
+      nameKeyChanged ? transaction.get(claimRef) : null
+    ]);
+    if (namedRecord?.exists() || (claim?.exists() && claim.data().companyId !== id)) {
+      throw new Error("Công ty đã có trong danh mục.");
+    }
     if (existing.exists() !== Boolean(current) ||
         (current && Object.keys(fields).some((key) => existing.data()?.[key] !== current[key as keyof CompanyFields]))) {
       throw new Error("Công ty đã có trong danh mục hoặc hồ sơ đã thay đổi. Hãy mở lại danh mục.");
     }
-    transaction.set(ref, { ...fields, company: current?.company ?? company, updatedAt: serverTimestamp() });
+    if (id !== nameId && claim && !claim.exists()) transaction.set(claimRef, { companyId: id });
+    transaction.set(ref, { ...fields, company, updatedAt: serverTimestamp() });
   });
 }

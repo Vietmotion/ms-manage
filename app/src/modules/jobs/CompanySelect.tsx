@@ -9,8 +9,10 @@ export function useCompanies(catalog: CompanyCatalog) {
   return companies;
 }
 
-export function findCompany(companies: CompanyRecord[], name: string) {
-  return companies.find((company) => company.id === companyTag(name));
+export function findCompany(companies: CompanyRecord[], name: string, id?: string | null) {
+  const key = companyTag(name);
+  return (id ? companies.find((company) => company.id === id) : undefined) ??
+    companies.find((company) => companyTag(company.company) === key || company.id === key);
 }
 
 export function CompanySelect({ name, companies, current = "", required = false }: {
@@ -30,7 +32,7 @@ export function CompanySelect({ name, companies, current = "", required = false 
 export function clientNames(companies: CompanyRecord[], existingNames: string[]) {
   return new Map([
     ...existingNames.filter((name) => name.trim()).map((name) => [companyTag(name), name.trim()] as const),
-    ...companies.map((record) => [record.id, record.company] as const),
+    ...companies.flatMap((record) => [[record.id, record.company] as const, [companyTag(record.company), record.company] as const]),
   ]);
 }
 
@@ -41,5 +43,5 @@ export function ClientNameField({ names, current = "", busy }: {
 }) {
   return <NameSuggestions name="customer" label={<UiText id="Client" />}
     initial={names.get(companyTag(current)) ?? current} busy={busy} useName
-    candidates={Array.from(names, ([id, name]) => ({ id, name }))} />;
+    candidates={Array.from(new Set(names.values()), (name) => ({ id: companyTag(name), name }))} />;
 }
