@@ -76,6 +76,8 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
       const outsourceVnd = parseWholeVnd(read("outsource")) ?? finance?.outsourceVnd ?? 0;
       const receivedDate = read("receivedDate");
       const rewardDate = read("rewardDate");
+      const notes = read("notes");
+      if (notes.length > 2000) throw new Error("Ghi chú dự án tối đa 2.000 ký tự.");
       if (![contractVnd, outsourceVnd].every((amount) => Number.isSafeInteger(amount) && amount >= 0 && amount <= 1_000_000_000_000)) {
         throw new Error("Kiểm tra số tiền hợp đồng và outsource.");
       }
@@ -94,7 +96,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
         ...(clientRecord ? { customerTag: clientRecord.id } : current?.customerTag && current.customer !== customer ? { customerTag: null } : {}),
         receivedDate,
         phase: read("phase") as JobPhase
-      }, uid, current, { rewardDate: rewardDate || null, contractVnd, outsourceVnd, notes: read("notes"),
+      }, uid, current, { rewardDate: rewardDate || null, contractVnd, outsourceVnd, notes,
         ...(read("invoiceCode") ? { invoiceCode: read("invoiceCode") } : {}),
         ...(read("invoiceDate") ? { invoiceDate: read("invoiceDate") } : {}),
         vatBasisPoints: finance?.vatBasisPoints ?? 0, revision: finance?.revision ?? 0 });
@@ -194,7 +196,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
         <JobNameField label="Tên dự án" jobs={jobs} current={current} busy={busy} onPick={open} />
         <ClientNameField names={names} current={current?.customer} busy={busy} />
         <div className="ms-work-two">
-          <label>Ngày brief <input type="date" name="receivedDate" defaultValue={current ? current.receivedDate ?? current.createdDate ?? "" : employmentDate()} /></label>
+          <label>Ngày brief <input type="date" name="receivedDate" defaultValue={current ? current.receivedDate ?? "" : employmentDate()} /></label>
           <label>Ngày reward <input type="date" name="rewardDate" defaultValue={finance?.rewardDate ?? ""} /></label>
         </div>
         <div className="ms-work-two">

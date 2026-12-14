@@ -119,25 +119,33 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord,
   const nameRef = doc(db, "jobNames", fields.nameKey);
   const financeRef = doc(db, "financeProjects", id);
 
+  const jobChanged = !current || fields.name !== current.name || (current.customer ?? "") !== customer ||
+    (current.receivedDate ?? null) !== receivedDate ||
+    (current.phase ?? (current.status === "archived" ? "canceled" : "in_progress")) !== phase ||
+    (input.customerTag !== undefined && (current.customerTag ?? null) !== input.customerTag);
+
   await updateJobWithCode(async (transaction, observeCounter) => {
-    const [job, name] = await Promise.all([transaction.get(jobRef), transaction.get(nameRef)]);
+    const [job, name] = await Promise.all([
+      transaction.get(jobRef),
+      jobChanged ? transaction.get(nameRef) : null
+    ]);
     if (finance && ((await transaction.get(financeRef)).data()?.revision ?? 0) !== finance.revision) {
       throw new Error("Thông tin hợp đồng đã thay đổi. Mở lại để chỉnh sửa.");
     }
     if (job.exists() !== Boolean(current) || (current && (job.data()?.name !== current.name ||
         job.data()?.status !== current.status || job.data()?.nameKey !== current.nameKey ||
         job.data()?.phase !== current.phase || job.data()?.receivedDate !== current.receivedDate ||
-        job.data()?.customer !== current.customer))) {
+        job.data()?.customer !== current.customer || job.data()?.customerTag !== current.customerTag))) {
       throw new Error("Job đã thay đổi. Mở lại để chỉnh sửa.");
     }
-    if (name.exists() && name.data().jobId !== id) {
+    if (name?.exists() && name.data().jobId !== id) {
       throw new Error("Tên job đã tồn tại. Hãy dùng job hiện có.");
     }
     const reserved = current ? null : await reserveJobCode(transaction, id, fields.name, observeCounter);
-    if (!name.exists()) transaction.set(nameRef, { jobId: id });
-    if (current && current.nameKey !== fields.nameKey) transaction.delete(doc(db, "jobNames", current.nameKey));
+    if (name && !name.exists()) transaction.set(nameRef, { jobId: id });
+    if (jobChanged && current?.nameKey && current.nameKey !== fields.nameKey) transaction.delete(doc(db, "jobNames", current.nameKey));
     const common = { ...fields, status, phase, customer, ...(input.customerTag !== undefined ? { customerTag: input.customerTag } : {}), receivedDate, updatedAt: serverTimestamp() };
-    if (current) transaction.update(jobRef, common);
+    if (current && jobChanged) transaction.update(jobRef, common);
     else if (reserved) {
       transaction.set(reserved.counter, { lastNumber: reserved.sequence, lastJobId: reserved.lastJobId });
       transaction.set(jobRef, {
