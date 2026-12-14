@@ -323,12 +323,34 @@ service cloud.firestore {
       allow create, update: if canManageJobs() && canAdvanceJobCode();
     }
 
+    function lowerJobName(name) {
+      // Rules lower() handles ASCII only. Match the app's casing for Vietnamese job names.
+      return name.lower()
+        .replace('À', 'à').replace('Á', 'á').replace('Ả', 'ả').replace('Ã', 'ã')
+        .replace('Ạ', 'ạ').replace('Ă', 'ă').replace('Ằ', 'ằ').replace('Ắ', 'ắ')
+        .replace('Ẳ', 'ẳ').replace('Ẵ', 'ẵ').replace('Ặ', 'ặ').replace('Â', 'â')
+        .replace('Ầ', 'ầ').replace('Ấ', 'ấ').replace('Ẩ', 'ẩ').replace('Ẫ', 'ẫ')
+        .replace('Ậ', 'ậ').replace('Đ', 'đ').replace('È', 'è').replace('É', 'é')
+        .replace('Ẻ', 'ẻ').replace('Ẽ', 'ẽ').replace('Ẹ', 'ẹ').replace('Ê', 'ê')
+        .replace('Ề', 'ề').replace('Ế', 'ế').replace('Ể', 'ể').replace('Ễ', 'ễ')
+        .replace('Ệ', 'ệ').replace('Ì', 'ì').replace('Í', 'í').replace('Ỉ', 'ỉ')
+        .replace('Ĩ', 'ĩ').replace('Ị', 'ị').replace('Ò', 'ò').replace('Ó', 'ó')
+        .replace('Ỏ', 'ỏ').replace('Õ', 'õ').replace('Ọ', 'ọ').replace('Ô', 'ô')
+        .replace('Ồ', 'ồ').replace('Ố', 'ố').replace('Ổ', 'ổ').replace('Ỗ', 'ỗ')
+        .replace('Ộ', 'ộ').replace('Ơ', 'ơ').replace('Ờ', 'ờ').replace('Ớ', 'ớ')
+        .replace('Ở', 'ở').replace('Ỡ', 'ỡ').replace('Ợ', 'ợ').replace('Ù', 'ù')
+        .replace('Ú', 'ú').replace('Ủ', 'ủ').replace('Ũ', 'ũ').replace('Ụ', 'ụ')
+        .replace('Ư', 'ư').replace('Ừ', 'ừ').replace('Ứ', 'ứ').replace('Ử', 'ử')
+        .replace('Ữ', 'ữ').replace('Ự', 'ự').replace('Ỳ', 'ỳ').replace('Ý', 'ý')
+        .replace('Ỷ', 'ỷ').replace('Ỹ', 'ỹ').replace('Ỵ', 'ỵ');
+    }
+
     function validJob(jobId, data) {
       return jobId.matches('^JB-([a-zA-Z0-9]{8}|[a-zA-Z0-9]{20})$') &&
         data.keys().hasOnly(['name', 'nameKey', 'status', 'createdAt', 'createdBy', 'updatedAt', 'code', 'codeNumber', 'receivedDate', 'customer', 'customerTag', 'phase']) &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
         data.name == data.name.trim().replace('[ ]+', ' ') &&
-        data.nameKey == 'n-' + data.name.lower().replace('%', '%25').replace('/', '%2f') &&
+        data.nameKey == 'n-' + lowerJobName(data.name).replace('%', '%25').replace('/', '%2f') &&
         data.status in ['active', 'archived'] && data.updatedAt == request.time &&
         (!('receivedDate' in data) || data.receivedDate == null || workDate(data.receivedDate)) &&
         (!('customer' in data) || (data.customer is string && data.customer.size() <= 120)) &&
