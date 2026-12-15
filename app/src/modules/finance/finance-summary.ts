@@ -1,9 +1,19 @@
 import type { Expense } from "../../core/services/repositories/expense.repository";
 import type { FinanceEntry, FinanceProject } from "../../core/services/repositories/finance.repository";
+import type { JobRecord } from "../../core/services/repositories/jobs.repository";
 import { paymentSlots, type OutsourceContract } from "../../core/services/repositories/outsourcing.repository";
 
+export function isRecognizedJob(job?: JobRecord) {
+  return job?.status === "active" && ["rewarded", "in_progress", "acceptance", "completed"].includes(job.phase ?? "in_progress");
+}
+
+export function contractRecognitionDate(project: FinanceProject, job?: JobRecord) {
+  return project.rewardDate || project.invoiceDate || job?.receivedDate || job?.createdDate;
+}
+
 export function summarizeFinance(
-  period: string, entries: FinanceEntry[], projects: FinanceProject[], outsourcing: OutsourceContract[], expenses: Expense[]
+  period: string, entries: FinanceEntry[], projects: FinanceProject[], outsourcing: OutsourceContract[], expenses: Expense[],
+  jobRecords: ReadonlyMap<string, JobRecord>
 ) {
   const inPeriod = (date: string) => date.slice(0, period.length) === period;
   const throughPeriod = (date: string) => date.slice(0, period.length) <= period;
@@ -17,19 +27,20 @@ export function summarizeFinance(
     return row;
   }
 
-  const contracts = new Set<string>();
-  let undatedContracts = 0;
+  const contracts = new Set(projects.filter((project) => project.contractVnd > 0).map((project) => project.jobId));
+  const undatedContracts: FinanceProject[] = [];
   for (const project of projects) {
-    if (!project.contractVnd) continue;
-    if (project.rewardDate) {
-      contracts.add(project.jobId);
-      if (throughPeriod(project.rewardDate)) {
+    const record = jobRecords.get(project.jobId);
+    if (!project.contractVnd || !isRecognizedJob(record)) continue;
+    const date = contractRecognitionDate(project, record);
+    if (date) {
+      if (throughPeriod(date)) {
         const row = job(project.jobId);
         row.due += project.contractVnd;
-        if (inPeriod(project.rewardDate)) row.revenue += project.contractVnd;
+        if (inPeriod(date)) row.revenue += project.contractVnd;
       }
     } else {
-      undatedContracts += 1;
+      undatedContracts.push(project);
     }
   }
   for (const entry of entries) {

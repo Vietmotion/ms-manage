@@ -15,7 +15,7 @@ import { subscribeFinance, subscribeFinanceProjects, type FinanceEntry, type Fin
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { paymentSlots, subscribeOutsourcing, type OutsourceContract } from "../../core/services/repositories/outsourcing.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
-import { summarizeFinance } from "./finance-summary";
+import { contractRecognitionDate, isRecognizedJob, summarizeFinance } from "./finance-summary";
 
 const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 
@@ -108,14 +108,17 @@ export function FinanceReportPage() {
     ...contract,
     supplier: findCompany(partnerCatalog, contract.supplier, contract.supplierTag)?.company ?? contract.supplier
   }));
-  const report = jobs && entries && projects && outsourcing && expenses
-    ? summarizeFinance(groupByYear ? year : month, entries, projects, outsourcing, expenses) : null;
   const jobMap = new Map(jobs?.map((job) => [job.id, job]));
+  const report = jobs && entries && projects && outsourcing && expenses
+    ? summarizeFinance(groupByYear ? year : month, entries, projects, outsourcing, expenses, jobMap) : null;
 
   const availableYears = [...new Set([
     year, month.slice(0, 4), employmentDate().slice(0, 4),
     ...(entries ?? []).map((entry) => entry.date.slice(0, 4)),
-    ...(projects ?? []).map((project) => project.rewardDate?.slice(0, 4)),
+    ...(projects ?? []).flatMap((project) => {
+      const job = jobMap.get(project.jobId);
+      return isRecognizedJob(job) ? [contractRecognitionDate(project, job)?.slice(0, 4)] : [];
+    }),
     ...(outsourcing ?? []).flatMap((contract) => [
       contract.signedDate.slice(0, 4),
       ...paymentSlots.map((slot) => contract[slot]?.date.slice(0, 4))
@@ -126,9 +129,9 @@ export function FinanceReportPage() {
   const trendYear = groupByYear ? year : month.slice(0, 4);
   const today = employmentDate();
   const payrollReady = employees && compensation && overtime && workTotals && !payrollError;
-  const months = entries && projects && outsourcing && expenses ? Array.from({ length: 12 }, (_, index) => {
+  const months = jobs && entries && projects && outsourcing && expenses ? Array.from({ length: 12 }, (_, index) => {
     const period = trendYear + "-" + String(index + 1).padStart(2, "0");
-    const summary = summarizeFinance(period, entries, projects, outsourcing, expenses);
+    const summary = summarizeFinance(period, entries, projects, outsourcing, expenses, jobMap);
     const payroll = payrollReady
       ? monthlyPayroll(period, today, employees, compensation, overtime, workTotals)
       : { base: 0, overtime: 0, incompleteEmployees: 0, incompleteOvertime: 0 };
@@ -212,13 +215,19 @@ export function FinanceReportPage() {
         <details className="finance-report-method">
           <summary><UiText id="How totals are calculated" /></summary>
           <ul>
-            <li>Doanh thu lấy theo giá trị hợp đồng đã gồm VAT và ngày reward.</li>
+            <li>Doanh thu gồm giá trị hợp đồng đã gồm VAT của job đã reward, đang làm, đang nghiệm thu hoặc đã xong. Kỳ ghi nhận lấy ngày đầu tiên có dữ liệu theo thứ tự ngày reward, ngày xuất hóa đơn, ngày brief và ngày tạo job.</li>
             <li>Thực thu (thực nhận) là tiền khách đã trả. Thực chi gồm chi phí đã ghi và các đợt thanh toán outsource, theo ngày giao dịch.</li>
             <li>Lợi nhuận ước tính = doanh thu − chi phí ước tính − giá trị hợp đồng outsource ký trong kỳ.</li>
             <li>Còn phải thu và outsource còn phải trả là số dư tính đến hết kỳ đang xem.</li>
           </ul>
         </details>
-        {report.undatedContracts > 0 && <p className="muted">{report.undatedContracts} hợp đồng dự án chưa có ngày reward, nên giá trị hợp đồng chưa được tính vào doanh thu và công nợ theo kỳ.</p>}
+        {report.undatedContracts.length > 0 && <details className="finance-report-method">
+          <summary>{report.undatedContracts.length} hợp đồng cần bổ sung ngày reward hoặc ngày xuất hóa đơn · {vnd.format(report.undatedContracts.reduce((total, project) => total + project.contractVnd, 0))}</summary>
+          <p>Các giá trị dưới đây đang chờ xác định kỳ doanh thu và công nợ.</p>
+          <ul>{report.undatedContracts.map((project) => <li key={project.jobId}>
+            {jobMap.get(project.jobId)?.name ?? project.jobId} · {vnd.format(project.contractVnd)}
+          </li>)}</ul>
+        </details>}
       </>}
     </section>
     {!error && report && <>

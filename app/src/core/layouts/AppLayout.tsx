@@ -1,3 +1,4 @@
+import { CeoBirthdayReminders } from "../components/CeoBirthdayReminders";
 import { UiLanguageContext, UiText, type UiLanguage, type UiMessage } from "../components/UiText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
@@ -221,6 +222,7 @@ export function AppLayout() {
             </div>
           </div>
         </header>
+        {ceo && user && <CeoBirthdayReminders key={user.uid} uid={user.uid} />}
         <section className="page-area">
           <Outlet />
         </section>

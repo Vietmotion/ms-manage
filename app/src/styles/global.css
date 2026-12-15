@@ -3139,3 +3139,19 @@ input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"], 
 .task-priority-field[data-priority="medium"] { --priority-color: #dfb83d; }
 .task-priority-field[data-priority="high"] { --priority-color: #dc7b3d; }
 .task-priority-field[data-priority="critical"] { --priority-color: #e45e68; }
+
+.ceo-birthday-reminders {
+  margin: 0.8rem clamp(0.75rem, 2vw, 1.75rem) 0;
+  padding: 0.7rem 1rem;
+  border-inline-start: 3px solid var(--accent-500);
+}
+
+.ceo-birthday-reminders > a {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.ceo-birthday-reminders ul {
+  margin: 0.35rem 0 0;
+  padding-inline-start: 1.15rem;
+}

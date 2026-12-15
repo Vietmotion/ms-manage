@@ -7,7 +7,7 @@ import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnP
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import type { FinanceEntry, FinanceProject } from "../../core/services/repositories/finance.repository";
-import { jobDisplayId, jobPhases, saveJob, type JobPhase, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { deleteFinanceProject, jobDisplayId, jobPhases, saveJob, type JobPhase, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
 import { FinanceNotes, FinanceNotesInput } from "./FinanceNotes";
 import { financeSearchText } from "./finance-search";
@@ -37,6 +37,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
   const [editor, setEditor] = useState<JobRecord | "new" | null>(null);
   const [finance, setFinance] = useState<FinanceProject>();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
@@ -48,7 +49,8 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
   const names = clientNames(catalog, jobs.map(customerLabel));
   const clients = [...names.values()].sort((a, b) => a.localeCompare(b, "vi"));
   const keyword = financeSearchText(search);
-  const visible = jobs.filter((job) => (!statusFilter || projectPhase(job) === statusFilter) &&
+  const activeProjects = jobs.filter((job) => !job.deleted);
+  const visible = activeProjects.filter((job) => (!statusFilter || projectPhase(job) === statusFilter) &&
     (!clientFilter || companyTag(customerLabel(job)) === companyTag(clientFilter)) &&
     [job.name, job.code ?? "", job.id, customerLabel(job)].some((value) => financeSearchText(value).includes(keyword)));
 
@@ -59,15 +61,31 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
   function open(job: JobRecord | "new") {
     setError("");
     setNotice("");
+    setConfirmDelete(false);
     setFinance(job === "new" ? undefined : projects.get(job.id));
     setEditor(job);
   }
 
   const current = editor && editor !== "new" ? editor : undefined;
 
+  async function removeProject() {
+    if (!canCreate || !current || !confirmDelete || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteFinanceProject(current.id);
+      setNotice("Đã xóa dự án khỏi danh sách.");
+      dialog.current?.close();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể xóa dự án.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || !editor || busy || (editor === "new" && !canCreate)) return;
+    if (!canEdit || !editor || busy || confirmDelete || (editor === "new" && !canCreate)) return;
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? "").trim();
     setError("");
@@ -188,13 +206,13 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
         </tr>;
       })}</tbody>
     </table></div>
-    {!visible.length && <p className="muted">{jobs.length ? "Không có dự án phù hợp." : "Chưa có dự án."}</p>}
+    {!visible.length && <p className="muted">{activeProjects.length ? "Không có dự án phù hợp." : "Chưa có dự án."}</p>}
     {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-project-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="finance-project-editor">{current ? "Sửa dự án" : "Thêm dự án"}</h2></header>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
         {current && <p>Mã job {jobDisplayId(current)}</p>}
-        <JobNameField customerLabel={customerLabel} label="Tên dự án" jobs={jobs} current={current} busy={busy} onPick={open} />
+        <JobNameField customerLabel={customerLabel} label="Tên dự án" jobs={activeProjects} current={current} busy={busy} onPick={open} />
         <ClientNameField names={names} current={current ? customerLabel(current) : ""} busy={busy} />
         <div className="ms-work-two">
           <label>Ngày brief <input type="date" name="receivedDate" defaultValue={current ? current.receivedDate ?? "" : employmentDate()} /></label>
@@ -213,11 +231,16 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
           ? <p>Tổng outsource theo hợp đồng {money(outsourceTotals.get(current.id) ?? 0)}</p>
           : <label>Tổng outsource (VND) <MoneyInput name="outsource" amount={finance?.outsourceVnd ?? 0} required /></label>}
         <FinanceNotesInput notes={finance?.notes} />
+        {confirmDelete && current && <p role="status">Xóa <strong>{current.name}</strong> khỏi danh sách dự án và doanh thu? Các khoản thực thu và outsource đã ghi vẫn được giữ để đối chiếu.</p>}
         {error && <p className="error-text" role="alert">{error}</p>}
-        <div className="hr-create-actions">
+        {confirmDelete ? <div className="hr-create-actions">
+          <button type="button" className="ghost-btn" disabled={busy} onClick={() => { setConfirmDelete(false); setError(""); }}>Quay lại</button>
+          <button type="button" className="danger-btn" disabled={busy} onClick={() => void removeProject()}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button>
+        </div> : <div className="hr-create-actions">
+          {current && canCreate && <button type="button" className="danger-btn" disabled={busy} onClick={() => { setError(""); setConfirmDelete(true); }}>Xóa dự án</button>}
           <button type="button" className="ghost-btn" disabled={busy} onClick={() => dialog.current?.close()}>Hủy</button>
           <button type="submit" className="primary-btn" disabled={busy}>{busy ? "Đang lưu…" : "Lưu dự án"}</button>
-        </div>
+        </div>}
       </form>
     </dialog>}
   </section>;

@@ -34,6 +34,7 @@ export interface JobRecord {
   customer?: string;
   customerTag?: string | null;
   createdDate?: string;
+  deleted?: boolean;
   phase?: JobPhase;
   status: "active" | "archived";
 }
@@ -47,10 +48,20 @@ function jobName(raw: string) {
 
 export function subscribeJobs(onData: (jobs: JobRecord[]) => void, onError: (error: unknown) => void) {
   return onSnapshot(collection(db, "jobs"), (snapshot) => onData(snapshot.docs.map((record) => {
-    const { name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdAt } = record.data();
+    const { name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdAt, deleted } = record.data();
     const createdDate = typeof createdAt?.toDate === "function" ? employmentDate(createdAt.toDate()) : undefined;
-    return { id: record.id, name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdDate } as JobRecord;
+    return { id: record.id, name, nameKey, status, code, receivedDate, customer, customerTag, phase, createdDate, deleted } as JobRecord;
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"))), onError);
+}
+
+export async function deleteFinanceProject(id: string) {
+  const ref = doc(db, "jobs", id);
+  await runTransaction(db, async (transaction) => {
+    const job = await transaction.get(ref);
+    if (!job.exists()) throw new Error("Không tìm thấy dự án.");
+    if (job.data().deleted === true) return;
+    transaction.update(ref, { deleted: true, status: "archived", phase: "canceled", updatedAt: serverTimestamp() });
+  });
 }
 
 async function updateJobWithCode<T>(operation: (transaction: Transaction, observeCounter: (number: number) => void) => Promise<T>): Promise<T> {
@@ -132,6 +143,7 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord,
     if (finance && ((await transaction.get(financeRef)).data()?.revision ?? 0) !== finance.revision) {
       throw new Error("Thông tin hợp đồng đã thay đổi. Mở lại để chỉnh sửa.");
     }
+    if (job.data()?.deleted === true) throw new Error("Dự án đã bị xóa.");
     if (job.exists() !== Boolean(current) || (current && (job.data()?.name !== current.name ||
         job.data()?.status !== current.status || job.data()?.nameKey !== current.nameKey ||
         job.data()?.phase !== current.phase || job.data()?.receivedDate !== current.receivedDate ||

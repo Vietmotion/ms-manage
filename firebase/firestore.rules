@@ -493,6 +493,10 @@ service cloud.firestore {
 
     match /jobs/{jobId} {
       allow read: if signedIn();
+      allow update: if canManageFinance() && !resource.data.get('deleted', false) &&
+        request.resource.data.deleted == true && request.resource.data.status == 'archived' &&
+        request.resource.data.phase == 'canceled' && request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'status', 'phase', 'updatedAt']);
       allow create: if canManageJobs() && validJob(jobId, request.resource.data) && validNewJobCode(jobId, request.resource.data) &&
         request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
       allow update: if canManageJobs() && validJob(jobId, request.resource.data) &&

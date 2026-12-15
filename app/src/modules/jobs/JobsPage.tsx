@@ -103,7 +103,7 @@ export function JobsPage() {
   }
 
   const keyword = search.trim().toLowerCase();
-  const visible = jobs?.filter((job) => (!phaseFilter || phaseFilter === displayPhase(job)) &&
+  const visible = jobs?.filter((job) => !job.deleted && (!phaseFilter || phaseFilter === displayPhase(job)) &&
     [job.name, job.id, job.code ?? "", customerLabel(job)].some((value) => value.toLowerCase().includes(keyword))) ?? [];
   return <section className="panel stack-gap hr-page">
     <div className="ms-work-heading">
@@ -135,7 +135,7 @@ export function JobsPage() {
           <label>Ngày nhận job <input type="date" name="receivedDate" defaultValue={editing === "new" ? employmentDate() : editing.receivedDate ?? ""} /></label>
           <ClientNameField names={names} current={editing === "new" ? "" : customerLabel(editing)} busy={busy} />
         </div>
-        <JobNameField customerLabel={customerLabel} label="Tên job" jobs={jobs ?? []} current={editing === "new" ? undefined : editing} busy={busy} onPick={openEditor} />
+        <JobNameField customerLabel={customerLabel} label="Tên job" jobs={(jobs ?? []).filter((job) => !job.deleted)} current={editing === "new" ? undefined : editing} busy={busy} onPick={openEditor} />
         <label><UiText id="Status" /> <select name="phase" defaultValue={editing === "new" ? "contact" : displayPhase(editing)} required>
           <option value="" disabled>Chọn trạng thái</option>
           {Object.entries(jobPhases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
