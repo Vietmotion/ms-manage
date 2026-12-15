@@ -85,7 +85,12 @@ service cloud.firestore {
       allow update: if (isCeo() && userId != uid() &&
         resource.data.get('email', '') != 'vietle@mightystone.vn' &&
         resource.data.get('accessStatus', 'approved') != 'archived' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'accessStatus', 'accessTeam', 'isActive', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'accessStatus', 'accessTeam', 'isActive', 'updatedAt', 'employeeId']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['employeeId']) ||
+          (request.resource.data.accessStatus == 'approved' &&
+            resource.data.get('employeeId', request.resource.data.employeeId) == request.resource.data.employeeId &&
+            request.resource.data.employeeId is string &&
+            getAfter(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.userUid == userId)) &&
         request.resource.data.role == 'staff' &&
         request.resource.data.updatedAt == request.time &&
         ((request.resource.data.accessStatus == 'approved' && request.resource.data.isActive == true &&

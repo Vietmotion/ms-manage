@@ -24,7 +24,7 @@ export function subscribePendingAccess(onCount: (count: number) => void, onError
     (snapshot) => onCount(snapshot.size), onError);
 }
 
-export async function decideAccess(profile: AccessProfile, decision: AccessTeam | "archive" | null) {
+export async function decideAccess(profile: AccessProfile, decision: AccessTeam | "archive" | null, employeeId?: string) {
   const ref = doc(db, "users", profile.uid);
   await runTransaction(db, async (transaction) => {
     const data = (await transaction.get(ref)).data();
@@ -32,9 +32,20 @@ export async function decideAccess(profile: AccessProfile, decision: AccessTeam 
       throw new Error("Tài khoản đã thay đổi. Kiểm tra lại trước khi lưu.");
     }
     const team = decision === "archive" ? null : decision;
+    if (team && employeeId) {
+      const employeeRef = doc(db, "employees", employeeId);
+      const employee = (await transaction.get(employeeRef)).data();
+      if (!employee || (employee.userUid && employee.userUid !== profile.uid) ||
+          (data.employeeId && data.employeeId !== employeeId)) {
+        throw new Error("Hồ sơ hoặc tài khoản đã được liên kết với người khác. Kiểm tra lại trước khi duyệt.");
+      }
+      if (employee.userUid !== profile.uid) {
+        transaction.update(employeeRef, { userUid: profile.uid, updatedAt: serverTimestamp() });
+      }
+    }
     transaction.update(ref, {
       role: "staff", accessStatus: decision === "archive" ? "archived" : team ? "approved" : "rejected", accessTeam: team,
-      isActive: team !== null, updatedAt: serverTimestamp()
+      isActive: team !== null, updatedAt: serverTimestamp(), ...(team && employeeId ? { employeeId } : {})
     });
   });
 }

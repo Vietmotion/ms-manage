@@ -4,26 +4,35 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
 import { decideAccess, subscribeAccess, type AccessProfile } from "../../core/services/repositories/access.repository";
 import { accessTeams, isCeo, type AccessTeam } from "../../core/types/auth";
+import { subscribeEmployees } from "../../core/services/repositories/hr.repository";
+import type { EmployeeRecord } from "../../core/types/domain";
 
 export function LoginManagementPage() {
   const { user } = useAuth();
-  return isCeo(user) ? <LoginRequests /> : <Navigate to="/forbidden" replace />;
+  return user && isCeo(user) ? <LoginRequests uid={user.uid} /> : <Navigate to="/forbidden" replace />;
 }
 
-function LoginRequests() {
+function LoginRequests({ uid }: { uid: string }) {
   const [rows, setRows] = useState<AccessProfile[] | null>(null);
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
+  const [chooseProfile, setChooseProfile] = useState("");
 
   useEffect(() => subscribeAccess(setRows, () => setError("Không tải được danh sách tài khoản.")), []);
+  useEffect(() => subscribeEmployees(uid, "admin", setEmployees, () => {
+    setEmployees(null);
+    setError("Không tải được hồ sơ nhân sự để liên kết.");
+  }), [uid]);
 
   async function submit(event: FormEvent<HTMLFormElement>, profile: AccessProfile) {
     event.preventDefault();
     if (busy) return;
     const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-    const team = String(new FormData(event.currentTarget).get("team") ?? "");
+    const form = new FormData(event.currentTarget);
+    const team = String(form.get("team") ?? "");
     if (decision !== "reject" && decision !== "archive" && !Object.prototype.hasOwnProperty.call(accessTeams, team)) {
       setError("Chọn phòng ban trước khi duyệt.");
       return;
@@ -34,9 +43,26 @@ function LoginRequests() {
     setError("");
     setNotice("");
     try {
-      await decideAccess(profile, decision === "archive" ? "archive" : decision === "reject" ? null : team as AccessTeam);
+      const approval = decision !== "archive" && decision !== "reject";
+      let employee: EmployeeRecord | undefined;
+      if (approval) {
+        const linked = employees?.filter((record) => record.userUid === profile.uid) ?? [];
+        if (linked.length > 1) throw new Error("Tài khoản đang gắn với nhiều hồ sơ. Hãy kiểm tra hồ sơ nhân sự.");
+        const email = profile.email.trim().toLowerCase();
+        const matches = employees?.filter((record) => !record.userUid && email &&
+          [record.companyEmail, record.email].some((value) => value?.trim().toLowerCase() === email)) ?? [];
+        employee = linked[0] ?? employees?.find((record) => !record.userUid && record.id === form.get("employee"))
+          ?? (matches.length === 1 ? matches[0] : undefined);
+        if (team === "account" && !employee) {
+          if (!employees) throw new Error("Hãy đợi danh sách hồ sơ nhân sự tải xong.");
+          setChooseProfile(profile.uid);
+          throw new Error("Chọn hồ sơ nhân sự ngay tại dòng tài khoản để bật Nghỉ phép, Giờ làm và OT.");
+        }
+      }
+      await decideAccess(profile, decision === "archive" ? "archive" : decision === "reject" ? null : team as AccessTeam, employee?.id);
+      setChooseProfile("");
       setNotice(decision === "archive" ? "Đã xóa khỏi danh sách và thu hồi quyền truy cập."
-        : decision === "reject" ? "Đã từ chối quyền truy cập." : "Đã lưu quyền truy cập.");
+        : decision === "reject" ? "Đã từ chối quyền truy cập." : employee ? "Đã lưu quyền và liên kết hồ sơ nhân sự." : "Đã lưu quyền truy cập.");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không lưu được quyền truy cập.");
     } finally {
@@ -68,6 +94,11 @@ function LoginRequests() {
             <option value="" disabled>Chọn phòng ban</option>
             {Object.entries(accessTeams).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
+          {chooseProfile === profile.uid && <select name="employee" aria-label="Hồ sơ nhân sự">
+            <option value="">Chọn hồ sơ nhân sự</option>
+            {employees?.filter((employee) => !employee.userUid).map((employee) =>
+              <option key={employee.id} value={employee.id}>{employee.fullName} · {employee.employeeCode}</option>)}
+          </select>}
           <button type="submit" value="approve" className="primary-btn" disabled={busy}>{profile.accessStatus === "approved" ? "Cập nhật" : "Duyệt"}</button>
           {profile.accessStatus !== "rejected" && <button type="submit" value="reject" className="ghost-btn" disabled={busy}>Từ chối</button>}
           <button type="submit" value="archive" className="danger-btn" disabled={busy}><UiText id="Delete" /></button>
