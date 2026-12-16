@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -103,7 +104,7 @@ export function ExpensesPage() {
     {notice && <p role="status">{notice}</p>}
     {canEdit && <>
       <div className="form-grid finance-filters">
-        <label><UiText id="Search expenses" /> <input type="search" placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label><UiText id="Search expenses" /> <SearchInput placeholder="Tên khoản chi hoặc notes" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <label><UiText id="Month" /> <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
         <label><UiText id="Expense type" /> <select value={category} onChange={(event) => setCategory(event.target.value)}>
           <option value="">Tất cả loại chi</option>

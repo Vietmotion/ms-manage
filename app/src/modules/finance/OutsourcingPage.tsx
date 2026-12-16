@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { CompanySelect, findCompany, useCompanies } from "../jobs/CompanySelect";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
@@ -123,7 +124,7 @@ export function OutsourcingPage() {
         onClick={() => open("new")}>Thêm khoản outsource</button>}
     </header>
     <div className="form-grid finance-filters">
-      <label><UiText id="Search outsource contracts" /> <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+      <label><UiText id="Search outsource contracts" /> <SearchInput value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder="Tên job, mã job hoặc đơn vị outsource" /></label>
       <label>Job <select value={jobFilter} onChange={(event) => setJobFilter(event.target.value)}>
         <option value="">Tất cả job</option>

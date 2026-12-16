@@ -21,6 +21,7 @@ export type TaskStatus = typeof taskStatuses[number];
 
 export interface TaskRecord {
   personal?: boolean;
+  boardId?: string;
   id: string;
   title: string;
   description: string;

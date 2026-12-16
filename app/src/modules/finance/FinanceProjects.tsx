@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { exactName } from "../jobs/NameSuggestions";
 import { JobNameField } from "../jobs/JobNameField";
 import { companyTag } from "../../core/services/repositories/company-catalog.repository";
@@ -153,7 +154,7 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
       {canEdit && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
     </header>
     <div className="form-grid finance-filters">
-      <label><UiText id="Search projects" /> <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+      <label><UiText id="Search projects" /> <SearchInput value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder="Tên job, mã job hoặc client" /></label>
       <label><UiText id="Status" /> <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
         <option value="">Tất cả trạng thái</option>

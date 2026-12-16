@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { UiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { requiredWorkMinutes, standardWorkdays } from "../../core/utils/employee-work";
@@ -433,7 +434,7 @@ export function EmployeeDirectory({ employees, leaves, leaveReady, canEdit, canV
       {notice && !selected && <p role="status">{notice}</p>}
       {!selected && !edited && error && <p className="error-text" role="alert">{error}</p>}
       <div className="inline-actions hr-filters">
-        <label><UiText id="Search employee" /> <input placeholder="Tên, mã hoặc chức danh" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label><UiText id="Search employee" /> <SearchInput placeholder="Tên, mã hoặc chức danh" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <label><UiText id="Status" /> <select value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value=""><UiText id="All" /></option>
           {Object.entries(employmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

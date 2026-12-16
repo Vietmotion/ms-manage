@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { useEffect, useMemo, useRef, useState, type FormEvent, useCallback } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
@@ -21,8 +22,11 @@ import {
 } from "../../core/services/repositories/task-comments.repository";
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
+import type { TaskBoard } from "../../core/services/repositories/task-boards.repository";
 
 const priorities: TaskPriority[] = ["low", "medium", "high", "critical"];
+const sortableTaskColumns = ["Status", "Priority", "Due Day", "Assignee"] as const;
+type TaskSortColumn = typeof sortableTaskColumns[number];
 type DueDayFilter = "all" | "today" | "overdue" | "next_7_days" | "no_due_date";
 type TaskViewMode = "list" | "kanban" | "timeline";
 
@@ -389,9 +393,12 @@ function TaskJobSelect({ jobs, value, onChange }: {
 
 interface TodosPageProps {
   scope?: "all" | "mine";
+  board?: TaskBoard;
+  boards: TaskBoard[];
 }
 
-export function TodosPage({ scope = "all" }: TodosPageProps) {
+export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
+  const [listSort, setListSort] = useState<{ column: TaskSortColumn; direction: 1 | -1 } | null>(null);
   const t = useUiText();
   const { user } = useAuth();
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -476,7 +483,9 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       const taskAssigneeUids = task.assigneeUids.length > 0
         ? task.assigneeUids
         : (task.assigneeUid ? [task.assigneeUid] : []);
-      const matchesScope = scope === "mine" ? taskAssigneeUids.includes(user?.uid ?? "") : !task.personal;
+      const matchesScope = scope === "mine"
+        ? taskAssigneeUids.includes(user?.uid ?? "")
+        : !task.personal && (!board || task.boardId === board.id);
       const keyword = searchTerm.trim().toLowerCase();
       const matchesKeyword =
         keyword.length === 0 ||
@@ -502,7 +511,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
       return matchesScope && matchesKeyword && matchesStatus && matchesPriority && matchesDueDay;
     });
-  }, [tasks, scope, user?.uid, searchTerm, statusFilter, priorityFilter, dueDayFilter, taskTitle, jobsById]);
+  }, [tasks, scope, board, user?.uid, searchTerm, statusFilter, priorityFilter, dueDayFilter, taskTitle, jobsById]);
 
   const kanbanColumns = useMemo(() => {
     return statuses.map((statusKey) => ({
@@ -908,6 +917,29 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     });
   }
 
+  function taskSortValue(task: TaskRecord, column: TaskSortColumn) {
+    switch (column) {
+      case "Status": return statuses.indexOf(task.status);
+      case "Priority": return priorities.indexOf(task.priority);
+      case "Due Day": return getTaskSchedule(task).end?.getTime() ?? null;
+      case "Assignee": {
+        const uid = getTaskAssigneeUids(task)[0];
+        if (!uid) return null;
+        return (uid === user?.uid ? user?.displayName : userAvatarMap[uid]?.displayName) || null;
+      }
+    }
+  }
+
+  const listTasks = listSort && taskViewMode === "list" ? [...filteredTasks].sort((left, right) => {
+    const a = taskSortValue(left, listSort.column);
+    const b = taskSortValue(right, listSort.column);
+    if (a === null || b === null) return Number(a === null) - Number(b === null);
+    const order = typeof a === "number" && typeof b === "number"
+      ? a - b
+      : String(a).localeCompare(String(b), "vi", { sensitivity: "base" });
+    return order * listSort.direction;
+  }) : filteredTasks;
+
   function getAssigneeSearchResults(query: string): UserAvatarProfile[] {
     const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
     const needle = normalize(query.trim().replace(/^@/, ""));
@@ -949,7 +981,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     }
 
     const job = createJobId ? jobsById.get(createJobId) : undefined;
-    if (!title.trim() || (createJobId && job?.status !== "active")) {
+    if (!title.trim() || (createJobId && (job?.status !== "active" || (board && !board.jobIds.includes(createJobId))))) {
       setError("Nhập tên task và chọn job đang hoạt động nếu cần liên kết.");
       return;
     }
@@ -974,6 +1006,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       const createdId = await createTask({
         title: trimmedTitle,
         personal: scope === "mine",
+        boardId: board?.id,
         jobId: job?.id ?? null,
         description: trimmedDescription,
         assigneeUid: normalizedAssigneeUid,
@@ -1486,7 +1519,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     <div className="stack-gap">
       <div className="panel todo-menu-panel">
         <div className="todo-function-menu">
-          <h2>{scope === "mine" ? "My Task" : "Mighty-Tasks"}</h2>
+          <h2>{scope === "mine" ? "My Task" : board?.name ?? "Mighty-Tasks"}</h2>
           <div className="todo-menu-actions">
             <button type="button" className="primary-btn" onClick={handleOpenCreateModal}>
               + Create Task
@@ -1566,7 +1599,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         </div>
 
         <div className="form-grid tasks-search">
-          <input
+          <SearchInput
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
             placeholder={t("Search by task title or description")}
@@ -1582,13 +1615,21 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
             <div className="tasks-table-header">
               <span>#</span>
               <span><UiText id="Task" /></span>
-              <span><UiText id="Status" /></span>
-              <span><UiText id="Priority" /></span>
-              <span><UiText id="Due Day" /></span>
-              <span><UiText id="Assignee" /></span>
+              {sortableTaskColumns.map((column) => {
+                const active = listSort?.column === column;
+                return <button key={column} type="button" className="tasks-sort-button"
+                  aria-pressed={active}
+                  onClick={() => setListSort((previous) => ({
+                    column,
+                    direction: previous?.column === column && previous.direction === 1 ? -1 : 1
+                  }))}>
+                  <UiText id={column} />
+                  <span>{active ? listSort.direction === 1 ? "↑" : "↓" : "↕"}</span>
+                </button>;
+              })}
             </div>
             <div className="tasks-table-body">
-              {filteredTasks.map((task, index) => {
+              {listTasks.map((task, index) => {
                 const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
 
                 return (
@@ -1876,7 +1917,8 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
             <h2><UiText id="Create New Task" /></h2>
             {error && <p className="error-text">{error}</p>}
             <form className="form-grid" onSubmit={handleCreateSubmit}>
-              <TaskJobSelect jobs={jobs} value={createJobId} onChange={setCreateJobId} />
+              <TaskJobSelect jobs={board ? jobs.filter((job) => board.jobIds.includes(job.id)) : jobs}
+                value={createJobId} onChange={setCreateJobId} />
               {jobsError && <p className="error-text">{jobsError}</p>}
               <label>Task <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
 
@@ -1909,7 +1951,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                     ))}
                   </div>
                   : <div className="tasks-assignee-picker">
-                    <input
+                    <SearchInput
                       value={createAssigneeQuery}
                       onFocus={() => setIsCreateAssigneePickerOpen(true)}
                       onBlur={() => {
@@ -2039,7 +2081,9 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
               <div className="task-detail-left">
                 <div className="form-grid">
                   <div className="task-job-score-row">
-                    <TaskJobSelect jobs={jobs} value={selectedTask.jobId ?? ""} onChange={(jobId) =>
+                    <TaskJobSelect jobs={selectedTask.boardId
+                      ? jobs.filter((job) => boards.find((item) => item.id === selectedTask.boardId)?.jobIds.includes(job.id))
+                      : jobs} value={selectedTask.jobId ?? ""} onChange={(jobId) =>
                       setSelectedTask((prev) => prev ? { ...prev, jobId: jobId || null } : prev)} />
                     {jobsError && <p className="error-text">{jobsError}</p>}
                     <label className="task-title-field">Task <input value={selectedTask.title} required
@@ -2097,7 +2141,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                         ))}
                       </div>
                       : <div className="tasks-assignee-picker">
-                        <input
+                        <SearchInput
                           value={detailAssigneeQuery}
                           onFocus={() => setIsDetailAssigneePickerOpen(true)}
                           onBlur={() => {

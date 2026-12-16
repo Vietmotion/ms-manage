@@ -113,6 +113,24 @@ service cloud.firestore {
       return jobId == null || isActiveJob(jobId);
     }
 
+    function validTaskBoard(data) {
+      let boardId = data.get('boardId', null);
+      let jobId = data.get('jobId', null);
+      return boardId == null || (boardId is string && boardId.matches('^[A-Za-z0-9]{20}$') &&
+        !data.get('personal', false) &&
+        exists(/databases/$(database)/documents/taskBoards/$(boardId)) &&
+        (jobId == null || jobId in get(/databases/$(database)/documents/taskBoards/$(boardId)).data.jobIds));
+    }
+
+    match /taskBoards/{boardId} {
+      allow read: if signedIn();
+      allow create, update: if (canManageFinance() || hasAccessTeam(['account'])) &&
+        request.resource.data.keys().hasOnly(['name', 'jobIds', 'updatedAt']) &&
+        request.resource.data.name is string && request.resource.data.name.trim().size() > 0 &&
+        request.resource.data.name.size() <= 80 && request.resource.data.jobIds is list &&
+        request.resource.data.jobIds.size() <= 100 && request.resource.data.updatedAt == request.time;
+    }
+
     function validTaskAssignees(data) {
       let assignees = data.get('assigneeUids', []);
       let primary = data.get('assigneeUid', null);
@@ -176,14 +194,15 @@ service cloud.firestore {
     match /tasks/{taskId} {
       allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
       allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data) &&
-        !request.resource.data.keys().hasAny(['score', 'scoreApproved']) &&
+        !request.resource.data.keys().hasAny(['score', 'scoreApproved']) && validTaskBoard(request.resource.data) &&
         (!('personal' in request.resource.data) ||
           (request.resource.data.personal == true && request.resource.data.assigneeUid == uid()));
       allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personal']) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personal', 'boardId']) &&
         (!resource.data.get('personal', false) ||
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids', 'reporterUid'])) &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob()) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) ||
+          (validTaskJob() && validTaskBoard(request.resource.data))) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
           validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)) &&
         validTaskScoreUpdate(taskId);

@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "../core/layouts/AppLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { SignInPage } from "../modules/auth/SignInPage";
-import { TodosPage } from "../modules/todos/TodosPage";
+import { TaskBoardsPage } from "../modules/todos/TaskBoardsPage";
 import { HRPage } from "../modules/hr/HRPage";
 import { HRWorkspace } from "../modules/hr/HRWorkspace";
 import { MainboardPage } from "../modules/mainboard/MainboardPage";
@@ -58,8 +58,9 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<MainboardPage />} />
-        <Route path="/todos" element={<TodosPage scope="all" />} />
-        <Route path="/my-tasks" element={<TodosPage scope="mine" />} />
+        <Route path="/todos" element={<TaskBoardsPage />} />
+        <Route path="/todos/boards/:boardId" element={<TaskBoardsPage />} />
+        <Route path="/my-tasks" element={<TaskBoardsPage scope="mine" />} />
         <Route path="/finance" element={<FinanceWorkspace />}>
           <Route index element={<FinanceIndex />} />
           <Route path="projects" element={<FinancePage />} />

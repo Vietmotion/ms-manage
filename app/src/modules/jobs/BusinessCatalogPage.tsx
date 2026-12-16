@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { NameSuggestions } from "./NameSuggestions";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
@@ -88,7 +89,7 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
     </header>
     <div className="form-grid finance-filters">
       <label><UiText id={isClients ? "Search clients" : "Search partners"} />
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} />
       </label>
       <label>Công ty <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
         <option value="">{t("All")}</option>

@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { ProjectRecord } from "../../core/types/domain";
@@ -144,7 +145,7 @@ export function ProjectsPage() {
       <div className="panel">
         <h3>Projects ({projects.length})</h3>
         <div className="form-grid">
-          <input
+          <SearchInput
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
             placeholder="Search by name, code, description"

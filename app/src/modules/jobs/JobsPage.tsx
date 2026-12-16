@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { companyTag } from "../../core/services/repositories/company-catalog.repository";
 import { exactName } from "./NameSuggestions";
 import { JobNameField } from "./JobNameField";
@@ -114,7 +115,7 @@ export function JobsPage() {
       {canManage && <button className="primary-btn" type="button" disabled={busy} onClick={() => openEditor("new")}>Tạo job</button>}
     </div>
     <div className="ms-work-two form-grid">
-      <label>Tìm tên, mã job hoặc khách hàng <input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <label>Tìm tên, mã job hoặc khách hàng <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Lọc trạng thái <select value={phaseFilter} onChange={(event) => setPhaseFilter(event.target.value)}>
         <option value=""><UiText id="All" /></option>
         {Object.entries(jobPhases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

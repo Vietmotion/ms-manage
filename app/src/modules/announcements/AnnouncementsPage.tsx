@@ -1,3 +1,4 @@
+import { SearchInput } from "../../core/components/SearchInput";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { AnnouncementRecord } from "../../core/types/domain";
@@ -134,7 +135,7 @@ export function AnnouncementsPage() {
 
       <div className="panel">
         <h3>Feed ({announcements.length})</h3>
-        <input
+        <SearchInput
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder="Search announcements"
