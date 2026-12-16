@@ -89,6 +89,10 @@ type DateDueTone = "normal" | "near" | "overdue";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const TIMELINE_DAY_WIDTH = 74;
+
+function timelineDayWidth(panel: HTMLElement | null) {
+  return panel?.querySelector(".timeline-day-head")?.getBoundingClientRect().width || TIMELINE_DAY_WIDTH;
+}
 const TIMELINE_HEADER_HEIGHT = 58;
 const TIMELINE_ROW_HEIGHT = 72;
 
@@ -616,7 +620,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
     const targetLeft = Math.max(
       0,
-      todayIndex * 74 + 37 - panel.clientWidth / 2
+      (todayIndex + 0.5) * timelineDayWidth(panel) - panel.clientWidth / 2
     );
 
     window.requestAnimationFrame(() => {
@@ -1264,7 +1268,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     }
 
     const handlePointerMove = (event: PointerEvent) => {
-      const shiftDays = Math.round((event.clientX - timelineResize.pointerStartX) / 74);
+      const shiftDays = Math.round((event.clientX - timelineResize.pointerStartX) / timelineDayWidth(timelineCalendarPanelRef.current));
       const originalStart = parseDateOnly(timelineResize.originalStart);
       const originalEnd = parseDateOnly(timelineResize.originalEnd);
 
@@ -1348,7 +1352,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         return;
       }
 
-      const shiftDays = Math.round((event.clientX - timelineMove.pointerStartX) / TIMELINE_DAY_WIDTH);
+      const shiftDays = Math.round((event.clientX - timelineMove.pointerStartX) / timelineDayWidth(timelineCalendarPanelRef.current));
       const nextStart = addDays(originalStart, shiftDays);
       const nextEnd = addDays(originalEnd, shiftDays);
       const normalized = normalizeDateRange(formatDateInput(nextStart), formatDateInput(nextEnd));
@@ -1823,8 +1827,8 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                             .filter(Boolean)
                             .join(" ")}
                           style={{
-                            left: `calc(${bar.startIndex} * var(--timeline-day-width) + 4px)`,
-                            width: `calc(${bar.span} * var(--timeline-day-width) - 8px)`
+                            left: `calc(${100 * bar.startIndex / timelineModel.days.length}% + 4px)`,
+                            width: `calc(${100 * bar.span / timelineModel.days.length}% - 8px)`
                           }}
                           onPointerDown={(event) => {
                             const target = event.target as HTMLElement;

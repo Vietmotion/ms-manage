@@ -676,7 +676,7 @@ a {
 }
 
 .timeline-grid-shell {
-  --timeline-grid-width: calc(var(--timeline-days) * var(--timeline-day-width));
+  --timeline-grid-width: max(100%, calc(var(--timeline-days) * var(--timeline-day-width)));
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
   min-height: 620px;
@@ -729,7 +729,7 @@ a {
 .timeline-row-columns {
   width: var(--timeline-grid-width);
   display: grid;
-  grid-template-columns: repeat(var(--timeline-days), var(--timeline-day-width));
+  grid-template-columns: repeat(var(--timeline-days), minmax(0, 1fr));
 }
 
 .timeline-row-columns {
@@ -779,6 +779,17 @@ a {
 .timeline-day-head-today {
   background: color-mix(in srgb, var(--accent-soft) 54%, var(--surface-1));
   box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent-500) 70%, white);
+}
+
+.timeline-day-head-today::before,
+.timeline-row-day-today::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 -1px;
+  inset-inline-start: 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--accent-500) 70%, white);
+  pointer-events: none;
 }
 
 .timeline-rows-wrap {
@@ -2563,6 +2574,31 @@ a {
 
 .hr-create-dialog::backdrop {
   background: var(--overlay-bg);
+}
+
+.outsourcing-dialog {
+  padding-inline: clamp(16px, 5vw, 28px);
+}
+
+.outsourcing-dialog .form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.outsourcing-dialog .form-grid label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.outsourcing-dialog :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .outsourcing-dialog .ms-work-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .auto-grow-notes {
