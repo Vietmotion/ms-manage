@@ -47,7 +47,7 @@ export function suggestNames(input: string, candidates: NameCandidate[], current
   }).sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "vi")).slice(0, 5);
 }
 
-export function NameSuggestions({ name, label, initial = "", candidates, currentId, busy, onPick, useName = false }: {
+export function NameSuggestions({ name, label, initial = "", candidates, currentId, busy, onPick, useName = false, pickLabel = "Mở hồ sơ" }: {
   name: string;
   label: ReactNode;
   initial?: string;
@@ -56,6 +56,7 @@ export function NameSuggestions({ name, label, initial = "", candidates, current
   busy: boolean;
   onPick?: (id: string) => void;
   useName?: boolean;
+  pickLabel?: string;
 }) {
   const [value, setValue] = useState(initial);
   const [chosenName, setChosenName] = useState(initial);
@@ -75,7 +76,7 @@ export function NameSuggestions({ name, label, initial = "", candidates, current
               setValue(match.name);
               setChosenName(match.name);
             } else onPick?.(match.id);
-          }}>{useName ? "Dùng tên này" : "Mở hồ sơ"}</button>
+          }}>{useName ? "Dùng tên này" : pickLabel}</button>
         </li>)}
       </ul>
     </>}

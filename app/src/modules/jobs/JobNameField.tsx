@@ -9,7 +9,7 @@ export function JobNameField({ label, jobs, current, busy, onPick, customerLabel
   customerLabel: (job: JobRecord) => string;
   onPick: (job: JobRecord) => void;
 }) {
-  return <NameSuggestions name="name" label={label} initial={current?.name} currentId={current?.id} busy={busy}
+  return <NameSuggestions name="name" label={label} initial={current?.name} currentId={current?.id} busy={busy} pickLabel="Dùng job có sẵn"
     candidates={jobs.map((job) => ({
       id: job.id,
       name: job.name,

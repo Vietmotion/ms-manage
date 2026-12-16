@@ -47,5 +47,6 @@ export async function decideAccess(profile: AccessProfile, decision: AccessTeam 
       role: "staff", accessStatus: decision === "archive" ? "archived" : team ? "approved" : "rejected", accessTeam: team,
       isActive: team !== null, updatedAt: serverTimestamp(), ...(team && employeeId ? { employeeId } : {})
     });
+    if (!team) transaction.delete(doc(db, "taskAssigneeProfiles", profile.uid));
   });
 }

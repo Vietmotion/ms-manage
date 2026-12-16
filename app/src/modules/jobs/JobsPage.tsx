@@ -6,6 +6,7 @@ import { UiText } from "../../core/components/UiText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import { assignJobCode, jobCeoEmail, jobDisplayId, jobPhases, saveJob, subscribeJobs, type JobPhase, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { canReadFinance } from "../../core/types/auth";
 import { subscribeMyEmployee } from "../../core/services/repositories/hr.repository";
 
 import { employmentDate } from "../../core/utils/employee-pay";
@@ -30,7 +31,7 @@ export function JobsPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const isCeo = user?.role === "admin" && user.email.toLowerCase() === jobCeoEmail;
-  const canManage = isCeo || user?.accessTeam === "account" || (!user?.accessTeam && account);
+  const canManage = canReadFinance(user) || (!user?.accessTeam && account);
 
   useEffect(() => subscribeJobs(setJobs, () => setError("Không tải được danh mục job.")), []);
   useEffect(() => {

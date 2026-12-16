@@ -163,11 +163,26 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.scoreApproved == false;
     }
 
+    match /taskAssigneeProfiles/{userId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && userId == uid() &&
+        request.resource.data.keys().hasOnly(['displayName', 'email', 'photoURL']) &&
+        request.resource.data.displayName == currentUser().data.get('displayName', '') &&
+        request.resource.data.email == currentUser().data.get('email', '') &&
+        request.resource.data.photoURL == currentUser().data.get('photoURL', null);
+      allow delete: if isCeo();
+    }
+
     match /tasks/{taskId} {
       allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
       allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data) &&
-        !request.resource.data.keys().hasAny(['score', 'scoreApproved']);
+        !request.resource.data.keys().hasAny(['score', 'scoreApproved']) &&
+        (!('personal' in request.resource.data) ||
+          (request.resource.data.personal == true && request.resource.data.assigneeUid == uid()));
       allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personal']) &&
+        (!resource.data.get('personal', false) ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids', 'reporterUid'])) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) || validTaskJob()) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
           validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)) &&
@@ -405,8 +420,7 @@ service cloud.firestore {
 
     match /financeProjects/{jobId} {
       allow read: if canManageFinance() || hasAccessTeam(['admin', 'account']);
-      allow create: if (canManageFinance() || (hasAccessTeam(['account']) &&
-        exists(/databases/$(database)/documents/jobs/$(jobId)))) &&
+      allow create: if (canManageFinance() || hasAccessTeam(['account'])) &&
         validFinanceProject(jobId, request.resource.data) && request.resource.data.revision == 1;
       allow update: if (canManageFinance() || hasAccessTeam(['account'])) && validFinanceProject(jobId, request.resource.data) &&
         request.resource.data.revision == resource.data.get('revision', 0) + 1;

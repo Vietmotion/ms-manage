@@ -17,6 +17,7 @@ import { taskStatuses, type TaskPriority, type TaskRecord, type TaskStatus } fro
 import { mapDoc, serverIsoFallback } from "../../utils/firestore-map";
 
 interface CreateTaskInput {
+  personal?: boolean;
   title: string;
   jobId?: string | null;
   description: string;
@@ -57,6 +58,7 @@ interface UpdateTaskScheduleInput {
 function mapTaskDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskRecord {
   return mapDoc<TaskRecord>(docSnap, (id, data, toIsoDate) => ({
     id,
+    personal: data.personal === true,
     title: data.title ?? "",
     jobId: typeof data.jobId === "string" ? data.jobId : null,
     description: data.description ?? "",
@@ -147,6 +149,7 @@ export function subscribeTasksForUser(
 export async function createTask(input: CreateTaskInput): Promise<string> {
   const tasksRef = collection(db, "tasks");
   const created = await addDoc(tasksRef, {
+    ...(input.personal ? { personal: true } : {}),
     title: input.title,
     ...(input.jobId === undefined ? {} : { jobId: input.jobId }),
     description: input.description,
@@ -176,21 +179,9 @@ export async function updateTaskStatus(id: string, status: TaskStatus): Promise<
   });
 }
 
-export async function updateTaskDetails(id: string, input: UpdateTaskDetailsInput): Promise<void> {
+export async function updateTaskDetails(id: string, input: Partial<UpdateTaskDetailsInput>): Promise<void> {
   await updateDoc(doc(db, "tasks", id), {
-    title: input.title,
-    ...(input.jobId === undefined ? {} : { jobId: input.jobId }),
-    description: input.description,
-    assigneeUid: input.assigneeUid,
-    assigneeUids: input.assigneeUids,
-    ...(input.score !== undefined ? { score: input.score } : {}),
-    status: input.status,
-    priority: input.priority,
-    dueStartDate: input.dueStartDate,
-    dueEndDate: input.dueEndDate,
-    dueStartTime: input.dueStartTime,
-    dueEndTime: input.dueEndTime,
-    dueDate: input.dueDate,
+    ...input,
     updatedAt: serverTimestamp()
   });
 }

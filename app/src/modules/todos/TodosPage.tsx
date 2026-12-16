@@ -430,7 +430,13 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isSavingDetails, setIsSavingDetails] = useState(false);
-  const createDescriptionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [savedDetails, setSavedDetails] = useState(false);
+  const savedTaskRef = useRef<TaskRecord | null>(null);
+  const detailWriteRef = useRef<Promise<boolean> | null>(null);
+  const detailClosingRef = useRef(false);
+  const reviewingScoreRef = useRef(false);
+  const latestTaskRef = useRef(selectedTask);
+  latestTaskRef.current = selectedTask;
 
   const [comments, setComments] = useState<TaskCommentRecord[]>([]);
   const [commentBody, setCommentBody] = useState("");
@@ -466,7 +472,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       const taskAssigneeUids = task.assigneeUids.length > 0
         ? task.assigneeUids
         : (task.assigneeUid ? [task.assigneeUid] : []);
-      const matchesScope = scope !== "mine" || taskAssigneeUids.includes(user?.uid ?? "");
+      const matchesScope = scope === "mine" ? taskAssigneeUids.includes(user?.uid ?? "") : !task.personal;
       const keyword = searchTerm.trim().toLowerCase();
       const matchesKeyword =
         keyword.length === 0 ||
@@ -643,7 +649,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
-      collection(db, "users"),
+      collection(db, "taskAssigneeProfiles"),
       (snapshot) => {
         const nextMap: Record<string, UserAvatarProfile> = {};
 
@@ -676,7 +682,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       setTitle("");
       setCreateJobId("");
       setDescription("");
-      setAssigneeUidsInput([]);
+      setAssigneeUidsInput(scope === "mine" && user?.uid ? [user.uid] : []);
       setCreateAssigneeQuery("");
       setIsCreateAssigneePickerOpen(false);
       setStatus("todo");
@@ -688,22 +694,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
       setError(null);
       setIsCreating(false);
     }
-  }, [showCreateModal]);
-
-  useEffect(() => {
-    if (!showCreateModal || !createDescriptionTextareaRef.current) {
-      return;
-    }
-
-    const element = createDescriptionTextareaRef.current;
-    const computed = window.getComputedStyle(element);
-    const maxHeight = Number.parseFloat(computed.maxHeight || "0") || Number.POSITIVE_INFINITY;
-    const minHeight = Number.parseFloat(computed.minHeight || "0") || 0;
-
-    element.style.height = "auto";
-    const targetHeight = Math.min(maxHeight, Math.max(minHeight, element.scrollHeight));
-    element.style.height = `${targetHeight}px`;
-  }, [showCreateModal, description]);
+  }, [showCreateModal, scope, user?.uid]);
 
   useEffect(() => {
     if (!selectedTask) {
@@ -914,7 +905,8 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
   }
 
   function getAssigneeSearchResults(query: string): UserAvatarProfile[] {
-    const needle = query.trim().toLowerCase().replace(/^@/, "");
+    const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+    const needle = normalize(query.trim().replace(/^@/, ""));
     const users = Object.values(userAvatarMap);
 
     if (!needle) {
@@ -924,7 +916,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     return users
       .filter((item) => {
         return (
-          item.displayName.toLowerCase().includes(needle) ||
+          normalize(item.displayName).includes(needle) ||
           item.email.toLowerCase().includes(needle) ||
           item.uid.toLowerCase().includes(needle)
         );
@@ -960,7 +952,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
     const normalizedAssigneeUids = normalizeAssigneeUids(
-      assigneeUidsInput.length > 0 ? assigneeUidsInput : [user.uid]
+      scope === "mine" || assigneeUidsInput.length === 0 ? [user.uid] : assigneeUidsInput
     );
     const normalizedAssigneeUid = normalizedAssigneeUids[0] ?? user.uid;
     const normalizedRange = normalizeDateRange(
@@ -973,11 +965,11 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
 
     setError(null);
     setIsCreating(true);
-    handleCloseCreateModal();
 
     try {
       const createdId = await createTask({
         title: trimmedTitle,
+        personal: scope === "mine",
         jobId: job?.id ?? null,
         description: trimmedDescription,
         assigneeUid: normalizedAssigneeUid,
@@ -992,6 +984,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
         dueDate: normalizedDueDate
       });
 
+      handleCloseCreateModal();
       normalizedAssigneeUids
         .filter((uid) => uid !== user.uid)
         .forEach((recipientUid) => {
@@ -1028,41 +1021,59 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
   function handleTaskClick(task: TaskRecord) {
     setError(null);
     const normalizedAssigneeUids = getTaskAssigneeUids(task);
-    setSelectedTask({
+    const draft = {
       ...task,
       title: taskTitle(task),
       assigneeUids: normalizedAssigneeUids,
       assigneeUid: normalizedAssigneeUids[0] ?? null,
       dueStartTime: task.dueStartTime ?? null,
       dueEndTime: task.dueEndTime ?? null
-    });
+    };
+    savedTaskRef.current = draft;
+    setSavedDetails(false);
+    setSelectedTask(draft);
     setDetailAssigneeQuery("");
     setIsDetailAssigneePickerOpen(false);
     setShowDetailModal(true);
   }
 
-  function closeDetailModal() {
+  function dismissDetailModal() {
     setShowDetailModal(false);
     setSelectedTask(null);
   }
 
+  async function closeDetailModal() {
+    if (detailClosingRef.current || reviewingScoreRef.current) return;
+    detailClosingRef.current = true;
+    try {
+      let draft = latestTaskRef.current;
+      while (draft) {
+        if (!await saveTaskDetails(draft)) return;
+        if (latestTaskRef.current === draft) break;
+        draft = latestTaskRef.current;
+      }
+      dismissDetailModal();
+    } finally {
+      detailClosingRef.current = false;
+    }
+  }
+
   async function onReviewScore(revoke = false) {
     if (!selectedTask || !isCeo(user) || isSavingDetails) return;
-    const savedTask = tasks.find(({ id }) => id === selectedTask.id);
-    if (!savedTask || savedTask.status !== selectedTask.status ||
-        savedTask.assigneeUid !== (getTaskAssigneeUids(selectedTask)[0] ?? null)) {
-      setError("Hãy lưu trạng thái và người phụ trách trước khi duyệt.");
-      return;
-    }
     const score = selectedTask.score;
     if (!revoke && (score == null || !Number.isInteger(score) || score < 1 || score > 5)) {
       setError("Nhập điểm nguyên từ 1 đến 5 trước khi duyệt.");
       return;
     }
+    if (!await saveTaskDetails(selectedTask)) return;
+    const savedTask = savedTaskRef.current;
+    if (!savedTask || savedTask.id !== selectedTask.id) return;
+    reviewingScoreRef.current = true;
     setError(null);
     setIsSavingDetails(true);
     try {
       await reviewTaskScore(savedTask, revoke ? null : score ?? null);
+      savedTaskRef.current = { ...savedTask, status: revoke ? "review" : "done", scoreApproved: !revoke, score: revoke ? savedTask.score : score };
       setSelectedTask((task) => task?.id === savedTask.id ? {
         ...task,
         status: revoke ? "review" : "done",
@@ -1071,55 +1082,68 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không cập nhật được điểm task.");
     } finally {
+      reviewingScoreRef.current = false;
       setIsSavingDetails(false);
     }
   }
 
-  async function onSaveTaskDetails() {
-    if (!selectedTask) {
-      return;
+  function detailFields(task: TaskRecord) {
+    const range = normalizeDateRange(task.dueStartDate ?? task.dueDate, task.dueEndDate ?? task.dueDate);
+    const assignees = getTaskAssigneeUids(task);
+    return {
+      title: task.title.trim(), jobId: task.jobId ?? null, description: task.description.trim(),
+      assigneeUid: assignees[0] ?? null, assigneeUids: assignees,
+      status: task.status, priority: task.priority, dueStartDate: range.start, dueEndDate: range.end,
+      dueStartTime: task.dueStartTime ?? null, dueEndTime: task.dueEndTime ?? null, dueDate: range.end,
+      ...(isCeo(user) && !task.scoreApproved ? { score: task.score ?? null } : {})
+    };
+  }
+
+  async function saveTaskDetails(draft: TaskRecord): Promise<boolean> {
+    while (detailWriteRef.current) await detailWriteRef.current;
+    const saved = savedTaskRef.current;
+    if (!saved || saved.id !== draft.id || latestTaskRef.current?.id !== draft.id) return true;
+    const before = detailFields(saved);
+    const after = detailFields(draft);
+    const changes = Object.fromEntries(Object.entries(after).filter(([key, value]) =>
+      JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before])));
+    if (!Object.keys(changes).length) return true;
+    if (!after.title) {
+      setError("Nhập tên task để tự lưu.");
+      return false;
+    }
+    if (after.score != null && (!Number.isInteger(after.score) || after.score < 1 || after.score > 5)) {
+      setError("Điểm task phải là số nguyên từ 1 đến 5.");
+      return false;
     }
 
-    if (!selectedTask.title.trim()) {
-      setError("Nhập tên task trước khi lưu.");
-      return;
-    }
-    if (isCeo(user) && selectedTask.score != null &&
-        (!Number.isInteger(selectedTask.score) || selectedTask.score < 1 || selectedTask.score > 5)) {
-      setError("Điểm task phải là số nguyên từ 1 đến 5.");
-      return;
-    }
     setIsSavingDetails(true);
     setError(null);
-
-    try {
-      const normalizedRange = normalizeDateRange(
-        selectedTask.dueStartDate ?? selectedTask.dueDate,
-        selectedTask.dueEndDate ?? selectedTask.dueDate
-      );
-      await updateTaskDetails(selectedTask.id, {
-        title: selectedTask.title.trim(),
-        jobId: selectedTask.jobId ?? null,
-        description: selectedTask.description.trim(),
-        assigneeUid: getTaskAssigneeUids(selectedTask)[0] ?? null,
-        assigneeUids: getTaskAssigneeUids(selectedTask),
-        status: selectedTask.status,
-        priority: selectedTask.priority,
-        ...(isCeo(user) && !selectedTask.scoreApproved && selectedTask.score !== tasks.find(({ id }) => id === selectedTask.id)?.score
-          ? { score: selectedTask.score ?? null } : {}),
-        dueStartDate: normalizedRange.start,
-        dueEndDate: normalizedRange.end,
-        dueStartTime: selectedTask.dueStartTime ?? null,
-        dueEndTime: selectedTask.dueEndTime ?? null,
-        dueDate: normalizedRange.end
-      });
-    } catch (err) {
-      console.error(err);
-      setError("Failed to save task details.");
-    } finally {
+    const write = updateTaskDetails(draft.id, changes).then(() => {
+      savedTaskRef.current = { ...draft, score: after.score === undefined ? saved.score : after.score };
+      setSavedDetails(true);
+      return true;
+    }).catch((error) => {
+      console.error(error);
+      setError("Chưa lưu được thay đổi. Hãy thử đóng bảng để lưu lại.");
+      return false;
+    }).finally(() => {
+      detailWriteRef.current = null;
       setIsSavingDetails(false);
-    }
+    });
+    detailWriteRef.current = write;
+    return write;
   }
+
+  useEffect(() => {
+    if (!selectedTask) return;
+    const timer = window.setTimeout(() => {
+      if (!detailClosingRef.current && !reviewingScoreRef.current && latestTaskRef.current === selectedTask) {
+        void saveTaskDetails(selectedTask);
+      }
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [selectedTask, isSavingDetails && reviewingScoreRef.current]);
 
   async function onDeleteTask(id: string) {
     try {
@@ -1872,6 +1896,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                           onClick={() =>
                             setAssigneeUidsInput((prev) => prev.filter((uid) => uid !== assignee.uid))
                           }
+                          disabled={scope === "mine"}
                           aria-label={`Remove ${assignee.label}`}
                         >
                           x
@@ -1956,40 +1981,22 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   </select>
                 </label>
 
-              </div>
-
-              <DateRangeEditor
-                label="Dates"
+                <DateRangeEditor
+                  label="Dates"
                   startValue={dueStartDateInput || null}
                   endValue={dueEndDateInput || null}
-                endTimeValue={dueEndTimeInput || null}
+                  endTimeValue={dueEndTimeInput || null}
                   onStartChange={(value) => setDueStartDateInput(value ?? "")}
                   onEndChange={(value) => setDueEndDateInput(value ?? "")}
-                onStartTimeChange={(value) => setDueStartTimeInput(value ?? "")}
-                onEndTimeChange={(value) => setDueEndTimeInput(value ?? "")}
-              />
-
-              <label>
-                <UiText id="Description" />
-                <textarea
-                  ref={createDescriptionTextareaRef}
-                  className="task-create-description"
-                  value={description}
-                  onChange={(event) => {
-                    setDescription(event.target.value);
-
-                    const element = createDescriptionTextareaRef.current;
-                    if (!element) {
-                      return;
-                    }
-
-                    element.style.height = "auto";
-                    element.style.height = `${element.scrollHeight}px`;
-                  }}
-                  placeholder={t("Description")}
-                  rows={3}
+                  onStartTimeChange={(value) => setDueStartTimeInput(value ?? "")}
+                  onEndTimeChange={(value) => setDueEndTimeInput(value ?? "")}
                 />
-              </label>
+              </div>
+
+              <div className="rte-label">
+                <span className="rte-label-text"><UiText id="Description" /></span>
+                <RichTextEditor value={description} onChange={setDescription} placeholder={t("Add a description...")} />
+              </div>
 
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button type="submit" className="primary-btn" disabled={isCreating}>
@@ -2077,7 +2084,7 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                                 const remaining = getTaskAssigneeUids(prev).filter((uid) => uid !== assignee.uid);
                                 return { ...prev, assigneeUids: remaining, assigneeUid: remaining[0] ?? null };
                               })}
-                              disabled={selectedTask.scoreApproved || isSavingDetails}
+                              disabled={selectedTask.personal || selectedTask.scoreApproved || isSavingDetails}
                               aria-label={`Remove ${assignee.label}`}
                             >
                               x
@@ -2234,21 +2241,16 @@ export function TodosPage({ scope = "all" }: TodosPageProps) {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-                  <button
-                    type="button"
-                    className="primary-btn"
-                    onClick={() => void onSaveTaskDetails()}
-                    disabled={isSavingDetails}
-                  >
-                    {isSavingDetails ? "Saving..." : "Save"}
-                  </button>
+                  <span className="muted" role="status">
+                    {isSavingDetails ? "Đang lưu…" : savedDetails && !error ? "Đã lưu" : ""}
+                  </span>
                   <button
                     type="button"
                     className="danger-btn"
                     disabled={selectedTask.scoreApproved || isSavingDetails}
                     onClick={() => {
                       void onDeleteTask(selectedTask.id);
-                      closeDetailModal();
+                      dismissDetailModal();
                     }}
                   >
                     Delete

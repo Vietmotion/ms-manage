@@ -7,6 +7,7 @@ import {
 } from "firebase/auth";
 import {
   doc,
+  setDoc,
   onSnapshot,
   serverTimestamp,
   runTransaction
@@ -72,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const ref = doc(db, "users", firebaseUser.uid);
       let creatingProfile = false;
       let sawProfile = false;
+      let publishedAssignee = "";
       function profileFailed(error: unknown) {
         if (session !== generation) return;
         window.clearTimeout(profileTimeout);
@@ -111,10 +113,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           sawProfile = true;
           window.clearTimeout(profileTimeout);
+          const accessStatus = (data.accessStatus as AccessStatus | undefined) ?? "approved";
+          if (accessStatus === "approved") {
+            const assignee = { displayName: data.displayName ?? "", email: data.email ?? "", photoURL: data.photoURL ?? null };
+            const signature = JSON.stringify(assignee);
+            if (signature !== publishedAssignee) {
+              publishedAssignee = signature;
+              void setDoc(doc(db, "taskAssigneeProfiles", firebaseUser.uid), assignee)
+                .catch((error) => console.warn("Could not update task assignee profile", error));
+            }
+          } else {
+            publishedAssignee = "";
+          }
           setUser({
             ...baseUser,
             role: (data.role as UserRole | undefined) ?? "staff",
-            accessStatus: (data.accessStatus as AccessStatus | undefined) ?? "approved",
+            accessStatus,
             accessTeam: data.accessTeam as AccessTeam | undefined
           });
           setAuthError(null);

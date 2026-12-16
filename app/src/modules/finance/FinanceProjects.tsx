@@ -23,7 +23,7 @@ const projectPhase = (job: JobRecord) => job.phase ?? (job.status === "archived"
 
 interface Props {
   canEdit: boolean;
-  canCreate: boolean;
+  canManagePayments: boolean;
   uid: string;
   jobs: JobRecord[];
   projects: Map<string, FinanceProject>;
@@ -33,7 +33,7 @@ interface Props {
   onDeleteReceipt: (entry: FinanceEntry) => void;
 }
 
-export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entries, outsourceTotals, onReceipt, onDeleteReceipt }: Props) {
+export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, projects, entries, outsourceTotals, onReceipt, onDeleteReceipt }: Props) {
   const [editor, setEditor] = useState<JobRecord | "new" | null>(null);
   const [finance, setFinance] = useState<FinanceProject>();
   const [busy, setBusy] = useState(false);
@@ -69,7 +69,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
   const current = editor && editor !== "new" ? editor : undefined;
 
   async function removeProject() {
-    if (!canCreate || !current || !confirmDelete || busy) return;
+    if (!canManagePayments || !current || !confirmDelete || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -85,7 +85,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canEdit || !editor || busy || confirmDelete || (editor === "new" && !canCreate)) return;
+    if (!canEdit || !editor || busy || confirmDelete) return;
     const data = new FormData(event.currentTarget);
     const read = (key: string) => String(data.get(key) ?? "").trim();
     setError("");
@@ -150,7 +150,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
 
   return <section className="panel stack-gap">
     <header className="ms-work-heading"><h2><UiText id="Projects" /></h2>
-      {canCreate && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
+      {canEdit && <button type="button" className="primary-btn" onClick={() => open("new")}>Thêm dự án</button>}
     </header>
     <div className="form-grid finance-filters">
       <label><UiText id="Search projects" /> <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
@@ -190,7 +190,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
             <summary>{money(received)} · {receipts.length} đợt</summary>
             <ol>{receipts.map((entry) => <li key={entry.id}>
               <p>{showDate(entry.date)} · {money(entry.amount)}{entry.note && ` · ${entry.note}`}</p>
-              {canCreate && <div className="inline-actions">
+              {canManagePayments && <div className="inline-actions">
                 <button type="button" className="ghost-btn" aria-label="Sửa khoản thu" onClick={() => onReceipt(job.id, entry)}>Sửa</button>
                 <button type="button" className="ghost-btn" aria-label="Xoá khoản thu" onClick={() => onDeleteReceipt(entry)}>Xoá</button>
               </div>}
@@ -201,7 +201,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
           {shown("notes") && <td><FinanceNotes notes={project?.notes} /></td>}
           {shown("actions") && <td><div className="inline-actions">
             <button type="button" className="ghost-btn" onClick={() => open(job)}>Sửa</button>
-            {canCreate && <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>}
+            {canManagePayments && <button type="button" className="ghost-btn" onClick={() => onReceipt(job.id)}>Ghi thực thu</button>}
           </div></td>}
         </tr>;
       })}</tbody>
@@ -237,7 +237,7 @@ export function FinanceProjects({ uid, canEdit, canCreate, jobs, projects, entri
           <button type="button" className="ghost-btn" disabled={busy} onClick={() => { setConfirmDelete(false); setError(""); }}>Quay lại</button>
           <button type="button" className="danger-btn" disabled={busy} onClick={() => void removeProject()}>{busy ? "Đang xóa…" : "Xác nhận xóa"}</button>
         </div> : <div className="hr-create-actions">
-          {current && canCreate && <button type="button" className="danger-btn" disabled={busy} onClick={() => { setError(""); setConfirmDelete(true); }}>Xóa dự án</button>}
+          {current && canManagePayments && <button type="button" className="danger-btn" disabled={busy} onClick={() => { setError(""); setConfirmDelete(true); }}>Xóa dự án</button>}
           <button type="button" className="ghost-btn" disabled={busy} onClick={() => dialog.current?.close()}>Hủy</button>
           <button type="submit" className="primary-btn" disabled={busy}>{busy ? "Đang lưu…" : "Lưu dự án"}</button>
         </div>}

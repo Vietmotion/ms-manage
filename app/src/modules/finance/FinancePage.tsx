@@ -105,7 +105,7 @@ function FinanceLedger({ uid, canEdit, canEditProjects }: { uid: string; canEdit
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {notice && <p role="status">{notice}</p>}
     {jobs && projects && entries
-      ? <FinanceProjects uid={uid} canEdit={canEditProjects} canCreate={canEdit} jobs={jobs} projects={new Map(projects.map((project) => [project.jobId, project]))} entries={entries}
+      ? <FinanceProjects uid={uid} canEdit={canEditProjects} canManagePayments={canEdit} jobs={jobs} projects={new Map(projects.map((project) => [project.jobId, project]))} entries={entries}
           outsourceTotals={outsourceTotals}
           onReceipt={(jobId, entry) => open({ jobId, entry })}
           onDeleteReceipt={(entry) => open({ jobId: entry.jobId, entry, remove: true })} />

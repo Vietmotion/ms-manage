@@ -19,6 +19,15 @@ interface ToolbarButtonProps {
   children: React.ReactNode;
 }
 
+function editorContent(value: string) {
+  if (!value || /^\s*<(?:p|h[1-6]|ul|ol|blockquote|pre|hr)(?:\s|\/?>)/i.test(value)) {
+    return value;
+  }
+  // Descriptions from the old create form are plain text.
+  const escaped = value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<p>${escaped.replace(/\r\n?|\n/g, "<br>")}</p>`;
+}
+
 function ToolbarButton({ onClick, active, disabled, title, children }: ToolbarButtonProps) {
   return (
     <button
@@ -41,7 +50,7 @@ export function RichTextEditor({ value, onChange, placeholder }: RichTextEditorP
       Link.configure({ openOnClick: false }),
       Placeholder.configure({ placeholder: placeholder ?? "Write something..." }),
     ],
-    content: value,
+    content: editorContent(value),
     onUpdate({ editor: e }) {
       const html = e.getHTML();
       onChange(html === "<p></p>" ? "" : html);
@@ -55,9 +64,9 @@ export function RichTextEditor({ value, onChange, placeholder }: RichTextEditorP
     }
 
     const currentHtml = editor.getHTML();
-    const normalizedValue = value === "" ? "<p></p>" : value;
-    if (currentHtml !== normalizedValue) {
-      editor.commands.setContent(value, { emitUpdate: false });
+    const content = editorContent(value);
+    if (currentHtml !== (content || "<p></p>")) {
+      editor.commands.setContent(content, { emitUpdate: false });
     }
   }, [value, editor]);
 

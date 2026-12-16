@@ -169,6 +169,12 @@ a {
 }
 
 .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
   background: linear-gradient(170deg, var(--sidebar-start) 0%, var(--sidebar-mid) 62%, var(--sidebar-end) 100%);
   color: var(--sidebar-text);
   padding: 20px;
@@ -193,6 +199,8 @@ a {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .nav-link {
@@ -226,6 +234,7 @@ a {
 
 .sidebar-bottom-actions {
   margin-top: auto;
+  flex-shrink: 0;
   display: grid;
   gap: 8px;
 }
@@ -1495,13 +1504,6 @@ a {
   color: var(--accent-500);
 }
 
-.task-create-description {
-  min-height: 110px;
-  max-height: 42vh;
-  overflow-y: auto;
-  resize: none;
-}
-
 .task-detail-modal {
   width: min(1500px, 99vw);
   max-height: calc(100vh - 40px);
@@ -2031,8 +2033,7 @@ a {
   }
 
   .sidebar {
-    position: sticky;
-    top: 0;
+    height: auto;
     z-index: 10;
   }
 
