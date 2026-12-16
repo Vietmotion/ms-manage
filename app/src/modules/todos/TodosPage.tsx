@@ -25,7 +25,7 @@ import { createNotification } from "../../core/services/repositories/notificatio
 import type { TaskBoard } from "../../core/services/repositories/task-boards.repository";
 
 const priorities: TaskPriority[] = ["low", "medium", "high", "critical"];
-const sortableTaskColumns = ["Status", "Priority", "Due Day", "Assignee"] as const;
+const sortableTaskColumns = ["#", "Task", "Status", "Priority", "Due Day", "Assignee"] as const;
 type TaskSortColumn = typeof sortableTaskColumns[number];
 type DueDayFilter = "all" | "today" | "overdue" | "next_7_days" | "no_due_date";
 type TaskViewMode = "list" | "kanban" | "timeline";
@@ -395,14 +395,16 @@ interface TodosPageProps {
   scope?: "all" | "mine";
   board?: TaskBoard;
   boards: TaskBoard[];
+  navigation?: React.ReactNode;
 }
 
-export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
+export function TodosPage({ scope = "all", board, boards, navigation }: TodosPageProps) {
   const [listSort, setListSort] = useState<{ column: TaskSortColumn; direction: 1 | -1 } | null>(null);
   const t = useUiText();
   const { user } = useAuth();
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const boardId = board?.id;
   const [error, setError] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
@@ -443,11 +445,6 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [savedDetails, setSavedDetails] = useState(false);
   const savedTaskRef = useRef<TaskRecord | null>(null);
-  const detailWriteRef = useRef<Promise<boolean> | null>(null);
-  const detailClosingRef = useRef(false);
-  const reviewingScoreRef = useRef(false);
-  const latestTaskRef = useRef(selectedTask);
-  latestTaskRef.current = selectedTask;
 
   const [comments, setComments] = useState<TaskCommentRecord[]>([]);
   const [commentBody, setCommentBody] = useState("");
@@ -654,11 +651,12 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
       (err) => {
         setError(`Could not load tasks: ${String(err)}`);
         setLoading(false);
-      }
+      },
+      boardId
     );
 
     return unsubscribe;
-  }, [user]);
+  }, [user, boardId]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -917,8 +915,10 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
     });
   }
 
-  function taskSortValue(task: TaskRecord, column: TaskSortColumn) {
+  function taskSortValue(task: TaskRecord, column: TaskSortColumn, rowNumber: number) {
     switch (column) {
+      case "#": return rowNumber;
+      case "Task": return taskTitle(task) || null;
       case "Status": return statuses.indexOf(task.status);
       case "Priority": return priorities.indexOf(task.priority);
       case "Due Day": return getTaskSchedule(task).end?.getTime() ?? null;
@@ -930,15 +930,18 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
     }
   }
 
-  const listTasks = listSort && taskViewMode === "list" ? [...filteredTasks].sort((left, right) => {
-    const a = taskSortValue(left, listSort.column);
-    const b = taskSortValue(right, listSort.column);
-    if (a === null || b === null) return Number(a === null) - Number(b === null);
-    const order = typeof a === "number" && typeof b === "number"
-      ? a - b
-      : String(a).localeCompare(String(b), "vi", { sensitivity: "base" });
-    return order * listSort.direction;
-  }) : filteredTasks;
+  const listTasks = taskViewMode === "list" ? filteredTasks.map((task, index) => ({ task, rowNumber: index + 1 })) : [];
+  if (listSort) {
+    listTasks.sort((left, right) => {
+      const a = taskSortValue(left.task, listSort.column, left.rowNumber);
+      const b = taskSortValue(right.task, listSort.column, right.rowNumber);
+      if (a === null || b === null) return Number(a === null) - Number(b === null);
+      const order = typeof a === "number" && typeof b === "number"
+        ? a - b
+        : String(a).localeCompare(String(b), "vi", { sensitivity: "base", numeric: true });
+      return order * listSort.direction;
+    });
+  }
 
   function getAssigneeSearchResults(query: string): UserAvatarProfile[] {
     const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
@@ -1079,20 +1082,11 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
     setSelectedTask(null);
   }
 
-  async function closeDetailModal() {
-    if (detailClosingRef.current || reviewingScoreRef.current) return;
-    detailClosingRef.current = true;
-    try {
-      let draft = latestTaskRef.current;
-      while (draft) {
-        if (!await saveTaskDetails(draft)) return;
-        if (latestTaskRef.current === draft) break;
-        draft = latestTaskRef.current;
-      }
-      dismissDetailModal();
-    } finally {
-      detailClosingRef.current = false;
-    }
+  function closeDetailModal() {
+    if (isSavingDetails) return;
+    if (selectedTask && Object.keys(detailChanges(selectedTask)).length &&
+        !window.confirm("Đóng task và bỏ các thay đổi chưa lưu?")) return;
+    dismissDetailModal();
   }
 
   async function onReviewScore(revoke = false) {
@@ -1102,10 +1096,13 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
       setError("Nhập điểm nguyên từ 1 đến 5 trước khi duyệt.");
       return;
     }
-    if (!await saveTaskDetails(selectedTask)) return;
+    const changes = detailChanges(selectedTask);
+    if (Object.keys(changes).some((field) => field !== "score")) {
+      setError("Bấm Save để lưu thay đổi trước khi duyệt.");
+      return;
+    }
     const savedTask = savedTaskRef.current;
     if (!savedTask || savedTask.id !== selectedTask.id) return;
-    reviewingScoreRef.current = true;
     setError(null);
     setIsSavingDetails(true);
     try {
@@ -1119,7 +1116,6 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không cập nhật được điểm task.");
     } finally {
-      reviewingScoreRef.current = false;
       setIsSavingDetails(false);
     }
   }
@@ -1136,51 +1132,42 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
     };
   }
 
-  async function saveTaskDetails(draft: TaskRecord): Promise<boolean> {
-    while (detailWriteRef.current) await detailWriteRef.current;
+  function detailChanges(draft: TaskRecord) {
     const saved = savedTaskRef.current;
-    if (!saved || saved.id !== draft.id || latestTaskRef.current?.id !== draft.id) return true;
+    if (!saved || saved.id !== draft.id) return {};
     const before = detailFields(saved);
     const after = detailFields(draft);
-    const changes = Object.fromEntries(Object.entries(after).filter(([key, value]) =>
+    return Object.fromEntries(Object.entries(after).filter(([key, value]) =>
       JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before])));
-    if (!Object.keys(changes).length) return true;
-    if (!after.title) {
-      setError("Nhập tên task để tự lưu.");
-      return false;
+  }
+
+  async function saveTaskDetails(draft: TaskRecord) {
+    if (isSavingDetails) return;
+    const changes = detailChanges(draft);
+    if (!Object.keys(changes).length) return;
+    const fields = detailFields(draft);
+    if (!fields.title) {
+      setError("Nhập tên task trước khi lưu.");
+      return;
     }
-    if (after.score != null && (!Number.isInteger(after.score) || after.score < 1 || after.score > 5)) {
+    if (fields.score != null && (!Number.isInteger(fields.score) || fields.score < 1 || fields.score > 5)) {
       setError("Điểm task phải là số nguyên từ 1 đến 5.");
-      return false;
+      return;
     }
 
     setIsSavingDetails(true);
     setError(null);
-    const write = updateTaskDetails(draft.id, changes).then(() => {
-      savedTaskRef.current = { ...draft, score: after.score === undefined ? saved.score : after.score };
+    try {
+      await updateTaskDetails(draft.id, changes);
+      savedTaskRef.current = { ...draft, score: fields.score === undefined ? savedTaskRef.current?.score : fields.score };
       setSavedDetails(true);
-      return true;
-    }).catch((error) => {
+    } catch (error) {
       console.error(error);
-      setError("Chưa lưu được thay đổi. Hãy thử đóng bảng để lưu lại.");
-      return false;
-    }).finally(() => {
-      detailWriteRef.current = null;
+      setError("Chưa lưu được thay đổi. Bấm Save để thử lại.");
+    } finally {
       setIsSavingDetails(false);
-    });
-    detailWriteRef.current = write;
-    return write;
+    }
   }
-
-  useEffect(() => {
-    if (!selectedTask) return;
-    const timer = window.setTimeout(() => {
-      if (!detailClosingRef.current && !reviewingScoreRef.current && latestTaskRef.current === selectedTask) {
-        void saveTaskDetails(selectedTask);
-      }
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [selectedTask, isSavingDetails && reviewingScoreRef.current]);
 
   async function onDeleteTask(id: string) {
     try {
@@ -1517,9 +1504,9 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
 
   return (
     <div className="stack-gap">
-      <div className="panel todo-menu-panel">
+      <div className={navigation ? "panel todo-menu-panel todo-board-toolbar" : "panel todo-menu-panel"}>
         <div className="todo-function-menu">
-          <h2>{scope === "mine" ? "My Task" : board?.name ?? "Mighty-Tasks"}</h2>
+          {navigation ?? <h2>{scope === "mine" ? "My Task" : board?.name ?? "Mighty-Tasks"}</h2>}
           <div className="todo-menu-actions">
             <button type="button" className="primary-btn" onClick={handleOpenCreateModal}>
               + Create Task
@@ -1613,23 +1600,21 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
         {taskViewMode === "list" && (
           <div className="tasks-table">
             <div className="tasks-table-header">
-              <span>#</span>
-              <span><UiText id="Task" /></span>
               {sortableTaskColumns.map((column) => {
                 const active = listSort?.column === column;
                 return <button key={column} type="button" className="tasks-sort-button"
-                  aria-pressed={active}
+                  aria-pressed={active} aria-label={column === "#" ? "Số thứ tự" : undefined}
                   onClick={() => setListSort((previous) => ({
                     column,
                     direction: previous?.column === column && previous.direction === 1 ? -1 : 1
                   }))}>
-                  <UiText id={column} />
-                  <span>{active ? listSort.direction === 1 ? "↑" : "↓" : "↕"}</span>
+                  <span className="tasks-sort-icon">{active ? listSort.direction === 1 ? "↑" : "↓" : "↕"}</span>
+                  {column === "#" ? "#" : <UiText id={column} />}
                 </button>;
               })}
             </div>
             <div className="tasks-table-body">
-              {listTasks.map((task, index) => {
+              {listTasks.map(({ task, rowNumber }) => {
                 const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
 
                 return (
@@ -1639,7 +1624,7 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
                     className="tasks-table-row"
                     onClick={() => handleTaskClick(task)}
                   >
-                    <span className="tasks-cell-index">{index + 1}</span>
+                    <span className="tasks-cell-index">{rowNumber}</span>
                     <span className="tasks-cell-title">
                       <strong>{taskTitle(task)}</strong>
                       <small>{formatDescriptionPreview(task.description)}</small>
@@ -2289,9 +2274,12 @@ export function TodosPage({ scope = "all", board, boards }: TodosPageProps) {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
-                  <span className="muted" role="status">
-                    {isSavingDetails ? "Đang lưu…" : savedDetails && !error ? "Đã lưu" : ""}
-                  </span>
+                  <button type="button" className="primary-btn" disabled={isSavingDetails}
+                    onClick={() => void saveTaskDetails(selectedTask)}>
+                    {isSavingDetails ? "Đang lưu…" : <UiText id="Save" />}
+                  </button>
+                  {savedDetails && !error && !Object.keys(detailChanges(selectedTask)).length &&
+                    <span className="muted" role="status">Đã lưu</span>}
                   <button
                     type="button"
                     className="danger-btn"

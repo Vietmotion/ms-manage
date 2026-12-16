@@ -89,34 +89,37 @@ export function subscribeTasksForUser(
   uid: string,
   role: "admin" | "manager" | "hr" | "staff",
   onData: (records: TaskRecord[]) => void,
-  onError: (error: unknown) => void
+  onError: (error: unknown) => void,
+  boardId?: string
 ): Unsubscribe {
   const tasksRef = collection(db, "tasks");
+  const boardFilter = boardId ? [where("boardId", "==", boardId)] : [];
+  const byLatestUpdate = (a: TaskRecord, b: TaskRecord) => b.updatedAt.localeCompare(a.updatedAt);
 
   if (role !== "staff") {
-    const tasksQuery = query(tasksRef, orderBy("updatedAt", "desc"));
+    const tasksQuery = boardId ? query(tasksRef, ...boardFilter) : query(tasksRef, orderBy("updatedAt", "desc"));
     return onSnapshot(
       tasksQuery,
-      (snapshot) => onData(snapshot.docs.map(mapTaskDoc)),
+      (snapshot) => {
+        const records = snapshot.docs.map(mapTaskDoc);
+        onData(boardId ? records.sort(byLatestUpdate) : records);
+      },
       onError
     );
   }
 
-  // Staff: two separate single-field queries to avoid needing a composite index.
-  // Merge by ID and sort client-side.
+  // Staff can read tasks they reported or are assigned. Merge by ID.
   const byReporter = new Map<string, TaskRecord>();
   const byAssignee = new Map<string, TaskRecord>();
 
   function merge() {
     const combined = new Map<string, TaskRecord>([...byReporter, ...byAssignee]);
-    const sorted = Array.from(combined.values()).sort(
-      (a, b) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0)
-    );
+    const sorted = Array.from(combined.values()).sort(byLatestUpdate);
     onData(sorted);
   }
 
-  const reporterQuery = query(tasksRef, where("reporterUid", "==", uid));
-  const assigneeQuery = query(tasksRef, where("assigneeUid", "==", uid));
+  const reporterQuery = query(tasksRef, where("reporterUid", "==", uid), ...boardFilter);
+  const assigneeQuery = query(tasksRef, where("assigneeUid", "==", uid), ...boardFilter);
 
   const unsubReporter = onSnapshot(
     reporterQuery,

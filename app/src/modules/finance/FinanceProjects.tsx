@@ -156,7 +156,8 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
     <div className="form-grid finance-filters">
       <label><UiText id="Search projects" /> <SearchInput value={search} onChange={(event) => setSearch(event.target.value)}
         placeholder="Tên job, mã job hoặc client" /></label>
-      <label><UiText id="Status" /> <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+      <label><UiText id="Status" /> <select className="project-phase-filter" data-phase={statusFilter}
+        value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
         <option value="">Tất cả trạng thái</option>
         {Object.entries(jobPhases).map(([value, label]) => <option key={value} value={value}>{phases[value as JobPhase] ?? label}</option>)}
       </select></label>
@@ -185,7 +186,7 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
           {shown("reward") && <td>{showDate(project?.rewardDate)}</td>}
           {shown("invoiceCode") && <td>{project?.invoiceCode || "—"}</td>}
           {shown("invoiceDate") && <td>{showDate(project?.invoiceDate)}</td>}
-          {shown("phase") && <td>{phases[phase] ?? jobPhases[phase]}</td>}
+          {shown("phase") && <td><span className="project-phase-badge" data-phase={phase}>{phases[phase] ?? jobPhases[phase]}</span></td>}
           {shown("contract") && <td>{total === null ? "—" : money(total)}</td>}
           {shown("receipts") && <td>{receipts.length ? <details>
             <summary>{money(received)} · {receipts.length} đợt</summary>

@@ -543,6 +543,23 @@ a {
   margin: 0;
 }
 
+.todo-board-toolbar {
+  padding: 10px 14px;
+}
+
+.todo-board-toolbar .todo-function-menu {
+  flex-wrap: wrap;
+}
+
+.todo-board-navigation.ms-work-tabs {
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.todo-board-toolbar .todo-filter-field {
+  min-width: min(120px, 100%);
+}
+
 .todo-menu-actions {
   display: flex;
   flex-wrap: wrap;
@@ -871,6 +888,28 @@ a {
   background: color-mix(in srgb, var(--accent-soft) 36%, #c7d2e0);
 }
 
+:root[data-theme-mode="dark"] .timeline-board {
+  --timeline-grid-line: color-mix(in srgb, var(--field-border) 43%, transparent);
+}
+
+:root[data-theme-mode="dark"] .timeline-board :is(
+  .timeline-days-header, .timeline-lanes-header, .timeline-lane-label-row, .timeline-row-track
+),
+:root[data-theme-mode="dark"] .timeline-board .timeline-row-track::after {
+  border-block-color: var(--timeline-grid-line);
+}
+
+:root[data-theme-mode="dark"] :is(.timeline-day-head-weekend, .timeline-row-day-weekend) {
+  background: color-mix(in srgb, var(--surface-2) 85%, black);
+}
+
+:root[data-theme-mode="dark"] :is(
+  .timeline-day-head-weekend.timeline-day-head-today,
+  .timeline-row-day-weekend.timeline-row-day-today
+) {
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface-2));
+}
+
 .timeline-event-bar {
   position: absolute;
   top: 7px;
@@ -1060,6 +1099,21 @@ a {
 .tasks-sort-button:hover,
 .tasks-sort-button[aria-pressed="true"] {
   color: var(--text-primary);
+}
+
+.tasks-sort-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.15rem;
+  height: 1.15rem;
+  border: 1px solid color-mix(in srgb, var(--field-border) 65%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  line-height: 1;
+}
+
+.tasks-sort-button:is(:hover, :focus-visible, [aria-pressed="true"]) .tasks-sort-icon {
+  background: var(--accent-soft);
 }
 
 .tasks-table-header {
@@ -2220,6 +2274,10 @@ a {
   font: inherit;
 }
 
+.hr-filters .search-input > input {
+  padding-inline-start: 2.25rem;
+}
+
 .column-picker {
   position: relative;
 }
@@ -3253,6 +3311,30 @@ input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"], 
 .task-priority-field[data-priority="medium"] { --priority-color: #dfb83d; }
 .task-priority-field[data-priority="high"] { --priority-color: #dc7b3d; }
 .task-priority-field[data-priority="critical"] { --priority-color: #e45e68; }
+
+:is(.project-phase-badge, .project-phase-filter)[data-phase="contact"] { --phase-color: #8394ac; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="awaiting_reward"] { --phase-color: #c39945; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="rewarded"] { --phase-color: #3c9c9b; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="in_progress"] { --phase-color: #568ddb; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="acceptance"] { --phase-color: #9a78ca; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="completed"] { --phase-color: #55996d; }
+:is(.project-phase-badge, .project-phase-filter)[data-phase="canceled"] { --phase-color: #c57078; }
+
+.project-phase-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--phase-color) 32%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--phase-color) 15%, transparent);
+  color: color-mix(in srgb, var(--phase-color) 30%, var(--text-primary));
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.form-grid select.project-phase-filter[data-phase]:not([data-phase=""]) {
+  background-color: color-mix(in srgb, var(--phase-color) 13%, var(--field-bg));
+  border-color: color-mix(in srgb, var(--phase-color) 35%, var(--field-border));
+}
 
 .ceo-birthday-reminders {
   margin: 0.8rem clamp(0.75rem, 2vw, 1.75rem) 0;

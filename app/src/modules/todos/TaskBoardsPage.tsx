@@ -58,17 +58,18 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
   }
 
   const tab = ({ isActive }: { isActive: boolean }) => isActive ? "primary-btn" : "ghost-btn";
-  return <div className="stack-gap">
-    {scope === "all" && <nav className="ms-work-tabs" aria-label="Các trang Mighty-Tasks">
+  const navigation = scope === "all" ? <nav className="ms-work-tabs todo-board-navigation" aria-label="Các trang Mighty-Tasks">
       <NavLink to="/todos" end className={tab}>Mighty-Tasks</NavLink>
       {boards?.map((item) => <NavLink key={item.id} to={`/todos/boards/${item.id}`} className={tab}>{item.name}</NavLink>)}
       {canManage && <button type="button" className="ghost-btn" onClick={() => openEditor("new")}>+ Trang con</button>}
       {canManage && board && <button type="button" className="ghost-btn" onClick={() => openEditor(board)}>Cài đặt trang</button>}
-    </nav>}
+    </nav> : undefined;
+
+  return <div className="stack-gap">
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
     {!boardId || board
-      ? <TodosPage key={board?.id ?? scope} scope={scope} board={board} boards={boards ?? []} />
-      : !loadError && <p role="status">{boards ? "Không tìm thấy trang con." : "Đang tải trang con…"}</p>}
+      ? <TodosPage key={board?.id ?? scope} scope={scope} board={board} boards={boards ?? []} navigation={navigation} />
+      : <>{navigation}{!loadError && <p role="status">{boards ? "Không tìm thấy trang con." : "Đang tải trang con…"}</p>}</>}
     {editor && <dialog ref={dialog} className="modal-content hr-create-dialog task-board-dialog"
       aria-labelledby="task-board-editor" onClose={() => setEditor(null)}
       onCancel={(event) => { if (busy) event.preventDefault(); }}>
