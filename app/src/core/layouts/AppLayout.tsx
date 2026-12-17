@@ -6,13 +6,13 @@ import { useAuth } from "../hooks/useAuth";
 import { subscribePendingAccess } from "../services/repositories/access.repository";
 import { canReadFinance, canReadHr, isCeo } from "../types/auth";
 
-const navItems: { to: string; label: UiMessage; canView?: typeof canReadHr }[] = [
-  { to: "/projects", label: "Mighty-Mainboard" },
-  { to: "/todos", label: "Mighty-Tasks" },
-  { to: "/my-tasks", label: "My Task" },
-  { to: "/my-work", label: "My Dashboard" },
-  { to: "/hr", label: "HR", canView: canReadHr },
-  { to: "/finance", label: "Finance", canView: canReadFinance },
+const navItems: { to: string; label: UiMessage; icon: string; canView?: typeof canReadHr }[] = [
+  { to: "/projects", label: "Mighty-Mainboard", icon: "M4 5h16v14H4zM4 9h16M8 13h8m-8 3h5" },
+  { to: "/todos", label: "Mighty-Tasks", icon: "M4 5h16v14H4zM9 5v14M15 5v14M6 9h1m4 0h2m4 0h1" },
+  { to: "/my-tasks", label: "My Task", icon: "M7 3h10v18H7zM9 8l2 2 4-4m-6 9 2 2 4-4" },
+  { to: "/my-work", label: "My Dashboard", icon: "M4 4h7v7H4zM14 4h6v4h-6zM4 14h7v6H4zM14 11h6v9h-6z" },
+  { to: "/hr", label: "HR", icon: "M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 20v-2a7 5 0 0 1 14 0v2M18 5a3 3 0 0 1 0 6" , canView: canReadHr },
+  { to: "/finance", label: "Finance", icon: "M4 7h16v12H4zM4 10h16m-12 5h3m5 0h1", canView: canReadFinance },
 ];
 
 type ThemeMode = "light" | "dark";
@@ -153,6 +153,10 @@ export function AppLayout() {
                 isActive ? "nav-link nav-link-active" : "nav-link"
               }
             >
+              <svg className="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={item.icon} />
+              </svg>
               <UiText id={item.label} />
             </NavLink>
           ))}

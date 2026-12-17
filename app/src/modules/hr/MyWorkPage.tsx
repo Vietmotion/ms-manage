@@ -1,6 +1,7 @@
 import { TaskScoreboard } from "../../core/components/TaskScoreboard";
+import { MyCalendarPage } from "./MyCalendarPage";
 import { UiText } from "../../core/components/UiText";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord, LeaveType } from "../../core/types/domain";
 import { employmentDate, employeePay, employmentStatusLabels } from "../../core/utils/employee-pay";
@@ -28,24 +29,34 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
   const [requests, setRequests] = useState<OvertimeRequest[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [activeForm, setActiveForm] = useState("");
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+  const overtimeDialog = useRef<HTMLDialogElement>(null);
   const [notice, setNotice] = useState("");
   const today = employmentDate();
   const [date, setDate] = useState(today);
   const [year, setYear] = useState(today.slice(0, 4));
-  const [section, setSection] = useState<"leave" | "work">("leave");
+  const [loadOvertime, setLoadOvertime] = useState(false);
 
   useEffect(() => {
     const fail = (key: string, message: string) => () => setErrors((current) => ({ ...current, [key]: message }));
     const unsubscribers = [
       subscribeMyEmployee(uid, setProfiles, fail("profile", "Không tải được hồ sơ nhân sự.")),
       subscribeMyLeaveRequests(uid, setLeaves, fail("leaveRead", "Không tải được đơn nghỉ.")),
-      subscribeWorkLogs(uid, setLogs, fail("workRead", "Không tải được giờ làm.")),
+      subscribeWorkLogs(uid, setLogs, fail("workRead", "Không tải được giờ làm."))
+    ];
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [uid]);
+
+  useEffect(() => {
+    if (!loadOvertime) return;
+    const fail = (key: string, message: string) => () => setErrors((current) => ({ ...current, [key]: message }));
+    const unsubscribers = [
       subscribeDailyWorkTotals(uid, setTotals, fail("totals", "Không tải được tổng giờ làm theo ngày.")),
       subscribeOvertime(uid, setRequests, fail("otRead", "Không tải được yêu cầu OT.")),
       subscribeJobs(setJobs, fail("jobs", "Không tải được danh mục job."))
     ];
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [uid]);
+  }, [uid, loadOvertime]);
 
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const availableJobs = jobs.filter((job) => job.status === "active");
@@ -86,10 +97,10 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
   }
 
   const formError = (key: string) => errors[key] ? <p className="error-text" role="alert">{errors[key]}</p> : null;
-  const sections = { leave: "Nghỉ phép", work: "Giờ làm" } as const;
 
   return (
-    <div className="stack-gap hr-page">
+    <div className="stack-gap hr-page personal-dashboard">
+      <div className="personal-dashboard-summary">
       <section className="panel ms-work-overview">
         <div>
           <h2><UiText id="My Dashboard" /></h2>
@@ -103,26 +114,25 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
         </dl>}
       </section>
       <TaskScoreboard uid={uid} />
+      </div>
+      <div className="personal-dashboard-body">
+      <div className="personal-dashboard-work stack-gap">
       {formError("profile")}
       {!employee && !errors.profile && <p className="panel">{profiles === null ? "Đang tải hồ sơ…" :
         profiles.length > 1 ? "Tài khoản đang gắn với nhiều hồ sơ. Liên hệ Admin để kiểm tra." :
         "Tài khoản chưa liên kết với hồ sơ nhân sự. Admin có thể liên kết bằng email Google bạn dùng để đăng nhập."}</p>}
       {employee && owner && <>
-        <nav className="ms-work-tabs" aria-label="Thông tin công việc">
-          {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => <button type="button" key={key}
-            aria-pressed={section === key} className={section === key ? "primary-btn" : "ghost-btn"}
-            onClick={() => { setSection(key); setNotice(""); }}>{sections[key]}</button>)}
-        </nav>
-        {notice && <p role="status">{notice}</p>}
-        {section === "leave" && <div className="ms-work-grid">
-          <section className="panel stack-gap">
-            <h3><UiText id="Request leave" /></h3>
-            <form className="form-grid" onSubmit={(event) => void submit(event, "leave", "Đã gửi đơn xin nghỉ.", (data) => {
+        {notice && <p className="dashboard-feedback" role="status">{notice}</p>}
+          <dialog ref={leaveDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
+            aria-labelledby="dashboard-leave-title" onCancel={(event) => { if (activeForm === "leave") event.preventDefault(); }}>
+            <h3 id="dashboard-leave-title"><UiText id="Request leave" /></h3>
+            <form className="form-grid" onSubmit={(event) => void submit(event, "leave", "Đã gửi đơn xin nghỉ.", async (data) => {
               const startDate = String(data.get("startDate"));
               const endDate = String(data.get("endDate"));
               const reason = String(data.get("reason") ?? "").trim();
               if (startDate > endDate || !reason) throw new Error("Kiểm tra khoảng ngày và lý do xin nghỉ.");
-              return createLeaveRequest({ ...owner, startDate, endDate, reason, leaveType: data.get("type") as LeaveType });
+              await createLeaveRequest({ ...owner, startDate, endDate, reason, leaveType: data.get("type") as LeaveType });
+              leaveDialog.current?.close();
             })}>
               <label>Loại phép <select name="type">{Object.entries(leaveTypes).map(([value, label]) =>
                 <option key={value} value={value}>{label}</option>)}</select></label>
@@ -130,11 +140,13 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 <label>Đến ngày <input type="date" name="endDate" required /></label></div>
               <label>Lý do <textarea name="reason" rows={3} maxLength={1000} required /></label>
               {formError("leave")}
-              <button className="primary-btn" disabled={!!activeForm}><UiText id="Request leave" /></button>
+              <div className="hr-create-actions">
+                <button type="button" className="ghost-btn" disabled={activeForm === "leave"} onClick={() => leaveDialog.current?.close()}><UiText id="Cancel" /></button>
+                <button className="primary-btn" disabled={!!activeForm}><UiText id="Request leave" /></button>
+              </div>
             </form>
-          </section>
-          <section className="panel stack-gap">
-            <div className="ms-work-heading"><h3><UiText id="Remaining annual leave" /></h3>
+            <div className="dashboard-request-details stack-gap">
+            <div className="ms-work-heading"><strong><UiText id="Remaining annual leave" /></strong>
               <label><UiText id="Year" /> <select value={year} onChange={(event) => setYear(event.target.value)}>
                 {[...years].sort().reverse().map((value) => <option key={value}>{value}</option>)}
               </select></label>
@@ -146,8 +158,8 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
               <div><dt>Chờ duyệt</dt><dd>{balance ? `${balance.pending} ngày` : "—"}</dd></div>
             </dl>
             {balance && balance.excess > 0 && <p className="ms-work-warning">Đã vượt hạn mức {balance.excess} ngày.</p>}
-            <p className="muted">Chỉ phép năm đã duyệt trừ vào hạn mức. Ngày trùng chỉ tính một lần. Tính theo ngày lịch, kể cả cuối tuần.</p>
-            <h3><UiText id="Leave history" /></h3>
+            <details className="dashboard-history">
+            <summary><UiText id="Leave history" /> ({visibleLeaves.length})</summary>
             {formError("leaveRead")}
             {leaves && !visibleLeaves.length && <p className="muted">Chưa có đơn nghỉ trong năm này.</p>}
             <ul className="ms-work-records">{visibleLeaves.map((leave) => <li key={leave.id}>
@@ -155,14 +167,12 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
               <div>{leave.startDate.slice(0, 10)} → {leave.endDate.slice(0, 10)}</div><p>{leave.reason}</p>
               {leave.rejectionReason && <p className="muted">{leave.rejectionReason}</p>}
             </li>)}</ul>
-          </section>
-        </div>}
-        {section === "work" && <div className="stack-gap">
-        <div className="ms-work-grid">
+            </details>
+            </div>
+          </dialog>
           <section className="panel stack-gap">
             <h3><UiText id="Log daily hours" /></h3>
-            <p className="muted">Nhập giờ làm chính và thời gian nghỉ giữa ca. Giờ tăng ca được ghi ở mục bên dưới.</p>
-            <label>Ngày làm việc <input type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} required /></label>
+            <label className="dashboard-work-date">Ngày làm việc <input type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} required /></label>
             <form key={date} className="form-grid" onSubmit={(event) => void submit(event, "work", "Đã lưu giờ làm.", (data) => {
               if (!date || date > today) throw new Error("Chọn ngày làm hợp lệ.");
               return saveWorkLog(owner, date, String(data.get("start")), String(data.get("end")), Number(data.get("break")));
@@ -171,24 +181,29 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 <label>Giờ kết thúc <input type="time" name="end" defaultValue={currentLog?.endTime} required /></label></div>
               <label>Nghỉ giữa ca (phút) <input type="number" min="0" max="1439" name="break" defaultValue={currentLog?.breakMinutes ?? 0} required /></label>
               {formError("work")}
-              <button className="primary-btn" disabled={!!activeForm}>Lưu giờ làm</button>
+              <div className="ms-work-heading">
+                <div className="inline-actions">
+                  <button className="primary-btn" disabled={!!activeForm}>Lưu giờ làm</button>
+                  <button type="button" className="ghost-btn" aria-haspopup="dialog" onClick={() => {
+                    setNotice("");
+                    setLoadOvertime(true);
+                    overtimeDialog.current?.showModal();
+                  }}><UiText id="Submit overtime" /></button>
+                </div>
+                <button type="button" className="primary-btn" aria-haspopup="dialog" onClick={() => leaveDialog.current?.showModal()}>
+                  <UiText id="Request leave" />
+                </button>
+              </div>
             </form>
           </section>
-          <section className="panel stack-gap">
-            <h3><UiText id="Work log" /></h3>
-            {formError("workRead")}
-            {!logs.length && <p className="muted">Chưa ghi giờ làm.</p>}
-            <ul className="ms-work-records">{logs.filter((log) => log.employeeId === employee.id).map((log) =>
-              <li key={log.date} className="ms-work-heading"><div><strong>{log.date}</strong><p>{log.startTime} → {log.endTime} · {durationLabel(log.minutes)}</p></div>
-                <button type="button" className="ghost-btn" onClick={() => setDate(log.date)}>Mở ngày</button></li>)}</ul>
-          </section>
-        </div>
-        <div className="ms-work-grid">
-          <section className="panel stack-gap">
-            <h3><UiText id="Submit overtime" /></h3>
+        <dialog ref={overtimeDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
+          aria-labelledby="dashboard-overtime-title" onCancel={(event) => { if (activeForm) event.preventDefault(); }}>
+          <h3 id="dashboard-overtime-title"><UiText id="Submit overtime" /></h3>
+          <section className="stack-gap">
+            {notice && <p className="dashboard-feedback" role="status">{notice}</p>}
             <p>Ngày tăng ca: <strong>{date || "Chưa chọn ngày làm việc"}</strong></p>
             {date && missing > 0 && <p className="ms-work-warning" role="status">
-              Giờ làm việc của bạn chưa đủ 8 tiếng, còn thiếu {durationLabel(missing)}. App vẫn ghi nhận OT và trừ phần thiếu một lần theo ngày.
+              Thiếu {durationLabel(missing)} giờ làm. Phần thiếu được trừ vào OT.
             </p>}
             <form className="form-grid" onSubmit={(event) => void submit(event, "ot",
               (worked) => Number(worked) < requiredWorkMinutes
@@ -204,15 +219,21 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 {availableJobs.map((job) => <option value={job.id} key={job.id}>{job.name} · {jobDisplayId(job)}</option>)}
               </select></label>
               {formError("jobs")}
-              {!availableJobs.length && !errors.jobs && <p className="muted">Chưa có job đang dùng. Liên hệ Admin hoặc Account để tạo job.</p>}
+              {!availableJobs.length && !errors.jobs && <p className="muted">Chưa có job để chọn.</p>}
               <div className="ms-work-two"><label>Giờ bắt đầu <input type="time" name="start" required /></label>
                 <label>Giờ kết thúc <input type="time" name="end" required /></label></div>
               <label>Lý do và công việc đã làm <textarea name="reason" rows={3} maxLength={1000} required /></label>
               {formError("ot")}
-              <button className="primary-btn" disabled={!!activeForm || !availableJobs.length || !date}>Gửi yêu cầu OT</button>
+              <div className="hr-create-actions">
+                <button type="button" className="ghost-btn" disabled={!!activeForm} onClick={() => overtimeDialog.current?.close()}>
+                  <UiText id="Cancel" />
+                </button>
+                <button className="primary-btn" disabled={!!activeForm || !availableJobs.length || !date}>Gửi yêu cầu OT</button>
+              </div>
             </form>
           </section>
-          <section className="panel stack-gap">
+          <div className="dashboard-request-details stack-gap">
+          <section className="stack-gap">
             <h3><UiText id="My overtime requests" /></h3>
             {formError("otRead")}
             {formError("totals")}
@@ -238,9 +259,20 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
             </li>;
             })}</ul>
           </section>
-        </div>
-        </div>}
+          <section className="stack-gap">
+            <h3><UiText id="Work log" /></h3>
+            {formError("workRead")}
+            {!logs.length && <p className="muted">Chưa ghi giờ làm.</p>}
+            <ul className="ms-work-records">{logs.filter((log) => log.employeeId === employee.id).map((log) =>
+              <li key={log.date} className="ms-work-heading"><div><strong>{log.date}</strong><p>{log.startTime} → {log.endTime} · {durationLabel(log.minutes)}</p></div>
+                <button type="button" className="ghost-btn" onClick={() => setDate(log.date)}>Mở ngày</button></li>)}</ul>
+          </section>
+          </div>
+        </dialog>
       </>}
+      </div>
+      <MyCalendarPage />
+      </div>
     </div>
   );
 }

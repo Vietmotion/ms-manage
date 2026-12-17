@@ -204,9 +204,18 @@ a {
 }
 
 .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   border-radius: 5px;
   padding: 10px 12px;
   color: #d7e4f5;
+}
+
+.nav-link-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
 }
 
 .nav-link:hover,
@@ -532,7 +541,30 @@ a {
 }
 
 .todo-menu-panel {
-  padding: 18px 20px;
+  padding: 10px 14px;
+}
+
+.todo-results-panel {
+  padding: 12px 14px;
+}
+
+.todo-results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.todo-results-toolbar h3,
+.todo-results-toolbar .todo-view-switch,
+.todo-results-toolbar .tasks-search {
+  margin: 0;
+}
+
+.todo-results-toolbar .tasks-search {
+  flex: 1 1 16rem;
+  min-width: 0;
 }
 
 .todo-menu-panel .todo-function-menu {
@@ -557,7 +589,7 @@ a {
 }
 
 .todo-board-toolbar .todo-filter-field {
-  min-width: min(120px, 100%);
+  min-width: 0;
 }
 
 .todo-menu-actions {
@@ -565,6 +597,24 @@ a {
   flex-wrap: wrap;
   gap: 8px;
   align-items: flex-end;
+}
+
+.todo-board-toolbar .todo-menu-actions {
+  display: grid;
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+  width: min(100%, 550px);
+  flex: 0 0 auto;
+}
+
+.todo-board-toolbar .todo-filter-select {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .todo-board-toolbar .todo-menu-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .todo-filter-select {
@@ -1464,7 +1514,8 @@ a {
   align-items: end;
 }
 
-.todo-create-inline label {
+.create-task-modal .todo-create-inline label {
+  gap: 4px;
   margin-bottom: 0;
   min-width: 0;
 }
@@ -1473,6 +1524,26 @@ a {
 .todo-create-inline label select {
   width: 100%;
   min-width: 0;
+}
+
+.todo-create-inline .date-range-editor {
+  width: 100%;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+}
+
+.todo-create-inline :is(select, .search-input > input, .date-range-summary, .tasks-assignee-chip-row) {
+  min-height: 44px;
+}
+
+.todo-create-inline .todo-field-label {
+  margin-bottom: 4px;
+}
+
+.create-task-modal .rte-content .tiptap {
+  min-height: 130px;
 }
 
 .todo-assignee-field {
@@ -2797,6 +2868,153 @@ a {
 
 .ms-work-tabs {
   justify-content: flex-start;
+}
+
+.my-calendar-frame {
+  display: block;
+  width: 100%;
+  height: clamp(320px, 48vh, 520px);
+  border: 1px solid var(--surface-border);
+  border-radius: 6px;
+  background: var(--surface-1);
+}
+
+.personal-dashboard-summary,
+.personal-dashboard-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.personal-dashboard-summary {
+  align-items: stretch;
+}
+
+.personal-dashboard-summary > .panel,
+.personal-dashboard-calendar,
+.personal-dashboard-work .panel {
+  padding: 14px;
+}
+
+.personal-dashboard-summary :is(h2, h3),
+.personal-dashboard-work h3 {
+  margin: 0 0 0.4rem;
+}
+
+.personal-dashboard-work {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.personal-dashboard-work :is(.panel, .form-grid, label, .ms-work-records > li) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.personal-dashboard-work .form-grid,
+.personal-dashboard-work .form-grid label {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.personal-dashboard-work :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.personal-dashboard-work .form-grid label > :is(input, select, textarea),
+.dashboard-work-date input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dashboard-work-date {
+  display: grid;
+  gap: 4px;
+}
+
+.dashboard-request-dialog {
+  width: min(980px, calc(100% - 2rem));
+}
+
+.dashboard-request-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+  align-items: start;
+}
+
+.dashboard-request-dialog > h3 {
+  grid-column: 1 / -1;
+}
+
+.dashboard-request-dialog::backdrop {
+  backdrop-filter: blur(4px);
+}
+
+.dashboard-request-details {
+  min-width: 0;
+  border-inline-start: 1px solid var(--surface-border);
+  padding-inline-start: 16px;
+}
+
+.dashboard-request-details .ms-leave-summary {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .dashboard-request-dialog[open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-request-details {
+    border-inline-start: 0;
+    border-top: 1px solid var(--surface-border);
+    padding-inline-start: 0;
+    padding-top: 12px;
+  }
+}
+
+.dashboard-history > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.dashboard-history[open] > :not(summary) {
+  margin-top: 12px;
+}
+
+.dashboard-feedback {
+  margin: 0;
+}
+
+.personal-dashboard-work .ms-work-records {
+  max-height: 23rem;
+  overflow-y: auto;
+}
+
+@container (max-width: 660px) {
+  .personal-dashboard-work .ms-work-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 380px) {
+  .personal-dashboard-work .ms-work-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .personal-dashboard-summary,
+  .personal-dashboard-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .personal-dashboard-calendar {
+    grid-row: 1;
+  }
 }
 
 .ms-work-grid,

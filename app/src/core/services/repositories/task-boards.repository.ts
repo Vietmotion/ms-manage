@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../firebase/config";
 
 export interface TaskBoard {
@@ -16,11 +16,7 @@ export function subscribeTaskBoards(onData: (boards: TaskBoard[]) => void, onErr
   }, onError);
 }
 
-export async function saveTaskBoard(name: string, jobIds: string[], current?: TaskBoard) {
+export async function createTaskBoard(name: string, jobIds: string[]) {
   const fields = { name: name.trim(), jobIds, updatedAt: serverTimestamp() };
-  if (current) {
-    await updateDoc(doc(db, "taskBoards", current.id), fields);
-    return current.id;
-  }
   return (await addDoc(collection(db, "taskBoards"), fields)).id;
 }

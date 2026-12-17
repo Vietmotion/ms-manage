@@ -35,7 +35,7 @@ export function subscribeTaskComments(
     (snapshot) => {
       const sorted = snapshot.docs
         .map(mapCommentDoc)
-        .sort((a, b) => (a.createdAt > b.createdAt ? 1 : a.createdAt < b.createdAt ? -1 : 0));
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       onData(sorted);
     },
     onError

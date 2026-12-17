@@ -23,6 +23,7 @@ import {
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
 import type { TaskBoard } from "../../core/services/repositories/task-boards.repository";
+import { suggestNames } from "../jobs/NameSuggestions";
 
 const priorities: TaskPriority[] = ["low", "medium", "high", "critical"];
 const sortableTaskColumns = ["#", "Task", "Status", "Priority", "Due Day", "Assignee"] as const;
@@ -409,7 +410,21 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
   const [title, setTitle] = useState("");
   const [createJobId, setCreateJobId] = useState("");
+  const [createJobQuery, setCreateJobQuery] = useState("");
   const [jobs, setJobs] = useState<JobRecord[]>([]);
+  const createJobCandidates = showCreateJobCandidates();
+
+  function showCreateJobCandidates() {
+    if (createJobId || !createJobQuery.trim()) return [];
+    const available = jobs.filter((job) => job.status === "active" && (!board || board.jobIds.includes(job.id)));
+    const matches = suggestNames(createJobQuery, available.map((job) => ({
+      id: job.id, name: job.name, context: jobDisplayId(job)
+    })));
+    const keyword = createJobQuery.trim().toLowerCase();
+    const byCode = available.filter((job) => jobDisplayId(job).toLowerCase().includes(keyword));
+    return [...new Set([...byCode.map((job) => job.id), ...matches.map((job) => job.id)])]
+      .slice(0, 5).flatMap((id) => available.filter((job) => job.id === id));
+  }
   const [jobsError, setJobsError] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeUidsInput, setAssigneeUidsInput] = useState<string[]>([]);
@@ -692,6 +707,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     if (showCreateModal) {
       setTitle("");
       setCreateJobId("");
+      setCreateJobQuery("");
       setDescription("");
       setAssigneeUidsInput(scope === "mine" && user?.uid ? [user.uid] : []);
       setCreateAssigneeQuery("");
@@ -729,7 +745,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
   useEffect(() => {
     if (commentListRef.current) {
-      commentListRef.current.scrollTop = commentListRef.current.scrollHeight;
+      commentListRef.current.scrollTop = 0;
     }
   }, [comments]);
 
@@ -983,6 +999,10 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       return;
     }
 
+    if (createJobQuery.trim() && !createJobId) {
+      setError("Chọn job trong danh sách gợi ý hoặc xóa tên job để tạo task riêng.");
+      return;
+    }
     const job = createJobId ? jobsById.get(createJobId) : undefined;
     if (!title.trim() || (createJobId && (job?.status !== "active" || (board && !board.jobIds.includes(createJobId))))) {
       setError("Nhập tên task và chọn job đang hoạt động nếu cần liên kết.");
@@ -1559,8 +1579,9 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
         </div>
       </div>
 
-      <div className="panel">
-        <h3>Tasks ({filteredTasks.length})</h3>
+      <div className="panel todo-results-panel">
+        <div className="todo-results-toolbar">
+          <h3>Tasks ({filteredTasks.length})</h3>
         <div className="todo-view-switch" role="tablist" aria-label="Task view mode">
           <button
             type="button"
@@ -1593,6 +1614,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
           />
         </div>
 
+        </div>
         {loading && <p><UiText id="Loading tasks..." /></p>}
         {error && <p className="error-text">{error}</p>}
         {!loading && filteredTasks.length === 0 ? <p><UiText id="No tasks found." /></p> : null}
@@ -1608,7 +1630,14 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                     column,
                     direction: previous?.column === column && previous.direction === 1 ? -1 : 1
                   }))}>
-                  <span className="tasks-sort-icon">{active ? listSort.direction === 1 ? "↑" : "↓" : "↕"}</span>
+                  <span className="tasks-sort-icon">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor"
+                      strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 2v8" />
+                      {(!active || listSort.direction === 1) && <path d="m3.75 4.25 2.25-2.25 2.25 2.25" />}
+                      {(!active || listSort.direction === -1) && <path d="m3.75 7.75 2.25 2.25 2.25-2.25" />}
+                    </svg>
+                  </span>
                   {column === "#" ? "#" : <UiText id={column} />}
                 </button>;
               })}
@@ -1902,8 +1931,19 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             <h2><UiText id="Create New Task" /></h2>
             {error && <p className="error-text">{error}</p>}
             <form className="form-grid" onSubmit={handleCreateSubmit}>
-              <TaskJobSelect jobs={board ? jobs.filter((job) => board.jobIds.includes(job.id)) : jobs}
-                value={createJobId} onChange={setCreateJobId} />
+              <div className="tasks-assignee-picker">
+                <label>Job
+                  <SearchInput value={createJobQuery} placeholder="Tìm theo tên hoặc mã job"
+                    onChange={(event) => { setCreateJobQuery(event.target.value); setCreateJobId(""); }} />
+                </label>
+                {!createJobId && createJobQuery.trim() && <div className="tasks-assignee-suggestions">
+                  {createJobCandidates.length === 0 && <div className="tasks-assignee-suggestion-empty">Không tìm thấy job phù hợp.</div>}
+                  {createJobCandidates.map((job) => <button key={job.id} type="button" className="tasks-assignee-suggestion"
+                    onClick={() => { setCreateJobId(job.id); setCreateJobQuery(job.name); }}>
+                    <span className="tasks-assignee-suggestion-text"><strong>{job.name}</strong><small>{jobDisplayId(job)}</small></span>
+                  </button>)}
+                </div>}
+              </div>
               {jobsError && <p className="error-text">{jobsError}</p>}
               <label>Task <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
 
