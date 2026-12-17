@@ -1,7 +1,7 @@
 import { CeoBirthdayReminders } from "../components/CeoBirthdayReminders";
 import { UiLanguageContext, UiText, type UiLanguage, type UiMessage } from "../components/UiText";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { subscribePendingAccess } from "../services/repositories/access.repository";
 import { canReadFinance, canReadHr, isCeo } from "../types/auth";
@@ -16,7 +16,7 @@ const navItems: { to: string; label: UiMessage; icon: string; canView?: typeof c
 ];
 
 type ThemeMode = "light" | "dark";
-type ThemeTone = "ocean" | "mint" | "sky" | "sunset" | "violet";
+type ThemeTone = "ocean" | "mint" | "reader" | "sunset" | "violet" | "technician";
 
 interface AppSettings {
   themeMode: ThemeMode;
@@ -45,16 +45,18 @@ function readStoredSettings(): AppSettings {
       return defaultSettings;
     }
 
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const parsed = JSON.parse(raw) as Partial<Omit<AppSettings, "themeTone">> & { themeTone?: ThemeTone | "sky" };
+    const themeTone = parsed.themeTone === "sky" ? "reader" : parsed.themeTone;
     return {
       themeMode: parsed.themeMode === "dark" ? "dark" : "light",
       language: parsed.language === "vi" ? "vi" : "en",
       themeTone:
-        parsed.themeTone === "mint" ||
-        parsed.themeTone === "sky" ||
-        parsed.themeTone === "sunset" ||
-        parsed.themeTone === "violet"
-          ? parsed.themeTone
+        themeTone === "mint" ||
+        themeTone === "reader" ||
+        themeTone === "sunset" ||
+        themeTone === "violet" ||
+        themeTone === "technician"
+          ? themeTone
           : "ocean",
       compactDensity: Boolean(parsed.compactDensity),
       reducedMotion: Boolean(parsed.reducedMotion),
@@ -79,6 +81,7 @@ function resolveAvatarUrl(photoURL: string | null | undefined, email: string | u
 }
 
 export function AppLayout() {
+  const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const profileMenu = useRef<HTMLDetailsElement>(null);
 
@@ -122,9 +125,10 @@ export function AppLayout() {
     () => [
       { value: "ocean" as ThemeTone, label: "Ocean Blue" },
       { value: "mint" as ThemeTone, label: "Mint" },
-      { value: "sky" as ThemeTone, label: "Sky" },
+      { value: "reader" as ThemeTone, label: "Reader" },
       { value: "sunset" as ThemeTone, label: "Sunset" },
-      { value: "violet" as ThemeTone, label: "Violet" }
+      { value: "violet" as ThemeTone, label: "Violet" },
+      { value: "technician" as ThemeTone, label: "Technician" }
     ],
     []
   );
@@ -226,7 +230,7 @@ export function AppLayout() {
             </div>
           </div>
         </header>
-        {ceo && user && <CeoBirthdayReminders key={user.uid} uid={user.uid} />}
+        {ceo && user && pathname !== "/my-work" && <CeoBirthdayReminders key={user.uid} uid={user.uid} />}
         <section className="page-area">
           <Outlet />
         </section>

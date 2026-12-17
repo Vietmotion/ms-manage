@@ -109,7 +109,7 @@ export interface AnnouncementRecord {
 export interface NotificationRecord {
   id: string;
   recipientUid: string;
-  type: "task" | "leave" | "announcement";
+  type: "task" | "mention" | "leave" | "announcement";
   title: string;
   message: string;
   entityType: string;

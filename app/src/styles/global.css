@@ -125,10 +125,81 @@
   --accent-soft: rgba(108, 223, 202, 0.24);
 }
 
-:root[data-theme-tone="sky"] {
-  --accent-500: #3383d8;
-  --accent-600: #2366be;
-  --accent-soft: rgba(133, 196, 255, 0.25);
+:root[data-theme-tone="reader"] {
+  font-family: Cambria, "Noto Serif", "Times New Roman", serif;
+  --text-primary: #342923;
+  --text-muted: #6d5e52;
+  --accent-500: #865d48;
+  --accent-600: #704637;
+  --accent-soft: rgb(159 117 86 / 23%);
+  --app-bg-start: #f5efe3;
+  --app-bg-mid: #f0e7d7;
+  --app-bg-end: #eee4d2;
+  --app-radial-a: transparent;
+  --app-radial-b: transparent;
+  --surface-1: #fffbf2;
+  --surface-2: #f8f0e3;
+  --surface-border: #ded0bd;
+  --surface-shadow: rgb(74 49 30 / 12%);
+  --field-bg: #fffcf6;
+  --field-border: #cdbca7;
+  --table-row-bg: var(--surface-1);
+  --table-row-hover: #f1e6d6;
+  --table-border: var(--surface-border);
+  --table-header-bg: #eee2d1;
+  --table-header-text: var(--text-primary);
+  --table-muted-text: var(--text-muted);
+  --sidebar-start: #392d26;
+  --sidebar-mid: var(--sidebar-start);
+  --sidebar-end: #47372d;
+  --sidebar-text: #fff1dc;
+  --sidebar-subtext: #d0bca5;
+  --overlay-bg: rgb(44 31 23 / 49%);
+  --comment-item-bg: var(--surface-2);
+  --comment-item-border: var(--surface-border);
+  --comment-author: var(--accent-600);
+  --comment-date: var(--text-muted);
+  --rte-bg: var(--surface-1);
+  --rte-toolbar-bg: var(--table-header-bg);
+  --rte-toolbar-border: var(--surface-border);
+  --rte-toolbar-text: var(--text-primary);
+  --rte-toolbar-hover: var(--table-row-hover);
+  --rte-toolbar-active-bg: var(--accent-soft);
+  --rte-toolbar-active-text: var(--text-primary);
+  --rte-divider: var(--surface-border);
+  --rte-blockquote-border: var(--field-border);
+  --rte-blockquote-text: var(--text-muted);
+  --rte-code-bg: var(--surface-2);
+  --rte-link: var(--accent-600);
+  --rte-placeholder: var(--text-muted);
+}
+
+:root[data-theme-tone="reader"][data-theme-mode="dark"] {
+  --text-primary: #f1e5d4;
+  --text-muted: #c3b09d;
+  --accent-500: #956d53;
+  --accent-600: #77513f;
+  --accent-soft: rgb(186 139 107 / 24%);
+  --app-bg-start: #211b17;
+  --app-bg-mid: #241e19;
+  --app-bg-end: #29211b;
+  --surface-1: #302720;
+  --surface-2: #28211c;
+  --surface-border: #544439;
+  --surface-shadow: rgb(14 9 6 / 36%);
+  --field-bg: #241e19;
+  --field-border: #685548;
+  --table-row-hover: #3a2e25;
+  --table-header-bg: #382d25;
+  --sidebar-start: #211914;
+  --sidebar-end: #2e231d;
+  --overlay-bg: rgb(13 8 5 / 62%);
+  --comment-author: #d9af91;
+  --rte-link: #dfb594;
+}
+
+:root[data-theme-tone="reader"] :is(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 :root[data-theme-tone="sunset"] {
@@ -141,6 +212,78 @@
   --accent-500: #7c6ce0;
   --accent-600: #6457c4;
   --accent-soft: rgba(177, 164, 255, 0.25);
+}
+
+:root[data-theme-tone="technician"] {
+  font-family: "Consolas", "SFMono-Regular", Menlo, "Segoe UI", "Noto Sans", monospace;
+  --text-primary: #242525;
+  --text-muted: #5c5e5f;
+  --accent-500: #55595b;
+  --accent-600: #44484a;
+  --accent-soft: rgb(91 95 98 / 19%);
+  --app-bg-start: #f4f4f4;
+  --app-bg-mid: var(--app-bg-start);
+  --app-bg-end: var(--app-bg-start);
+  --app-radial-a: transparent;
+  --app-radial-b: transparent;
+  --surface-1: #fcfcfc;
+  --surface-2: #f7f7f7;
+  --surface-border: #d9dada;
+  --surface-shadow: rgb(0 0 0 / 10%);
+  --field-bg: #fff;
+  --field-border: #c3c5c6;
+  --table-row-bg: var(--surface-1);
+  --table-row-hover: #eceeee;
+  --table-border: var(--surface-border);
+  --table-header-bg: #eeefef;
+  --table-header-text: var(--text-primary);
+  --table-muted-text: var(--text-muted);
+  --sidebar-start: #252627;
+  --sidebar-mid: var(--sidebar-start);
+  --sidebar-end: var(--sidebar-start);
+  --sidebar-text: #eff0f0;
+  --sidebar-subtext: #b9bdbe;
+  --overlay-bg: rgb(18 19 20 / 48%);
+  --comment-item-bg: var(--surface-2);
+  --comment-item-border: var(--surface-border);
+  --comment-date: var(--text-muted);
+  --rte-bg: var(--surface-1);
+  --rte-toolbar-bg: var(--table-header-bg);
+  --rte-toolbar-border: var(--surface-border);
+  --rte-toolbar-text: var(--text-primary);
+  --rte-toolbar-hover: var(--table-row-hover);
+  --rte-toolbar-active-bg: var(--accent-soft);
+  --rte-toolbar-active-text: var(--text-primary);
+  --rte-divider: var(--surface-border);
+  --rte-code-bg: var(--surface-2);
+  --rte-blockquote-border: var(--field-border);
+  --rte-blockquote-text: var(--text-muted);
+  --rte-link: var(--accent-600);
+  --rte-placeholder: var(--text-muted);
+}
+
+:root[data-theme-tone="technician"][data-theme-mode="dark"] {
+  --text-primary: #e7e8e8;
+  --text-muted: #a8acad;
+  --accent-500: #5d6265;
+  --accent-600: #4a4f52;
+  --accent-soft: rgb(148 153 157 / 21%);
+  --app-bg-start: #141516;
+  --surface-1: #1e2021;
+  --surface-2: #191b1c;
+  --surface-border: #383b3d;
+  --surface-shadow: rgb(0 0 0 / 26%);
+  --field-bg: #171819;
+  --field-border: #555b5e;
+  --table-header-bg: #292c2e;
+  --table-row-hover: #2d3133;
+  --sidebar-start: #121314;
+  --overlay-bg: rgb(0 0 0 / 62%);
+  --rte-link: #b7c2c8;
+}
+
+:root[data-theme-tone="technician"] :is(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 * {
@@ -2150,8 +2293,8 @@ a {
   background: linear-gradient(180deg, #1f9c8f 0%, #197f75 100%);
 }
 
-.settings-tone-sky {
-  background: linear-gradient(180deg, #3383d8 0%, #2366be 100%);
+.settings-tone-reader {
+  background: #865d48;
 }
 
 .settings-tone-sunset {
@@ -2160,6 +2303,10 @@ a {
 
 .settings-tone-violet {
   background: linear-gradient(180deg, #7c6ce0 0%, #6457c4 100%);
+}
+
+.settings-tone-technician {
+  background: #55595b;
 }
 
 :root.compact-density .page-area,
@@ -2819,6 +2966,16 @@ a {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 
+.finance-filters > label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.finance-filters > label > select {
+  width: 100%;
+  min-width: 0;
+}
+
 
 .hr-job-title {
   --job-title-color: var(--text-muted);
@@ -2879,6 +3036,14 @@ a {
   background: var(--surface-1);
 }
 
+:root[data-theme-mode="dark"] .my-calendar-frame {
+  background: #fff;
+  border: 0;
+  outline: 1px solid var(--surface-border);
+  outline-offset: -1px;
+  filter: invert(1) hue-rotate(180deg) brightness(1.06) contrast(0.88);
+}
+
 .personal-dashboard-summary,
 .personal-dashboard-body {
   display: grid;
@@ -2905,6 +3070,32 @@ a {
 .personal-dashboard-work {
   container-type: inline-size;
   min-width: 0;
+}
+
+.dashboard-notifications .dashboard-notification-list {
+  max-height: 21rem;
+  overflow-y: auto;
+}
+
+.dashboard-notification-list li[data-unread="true"] {
+  border-inline-start: 3px solid var(--accent-500);
+}
+
+.dashboard-notifications a:hover {
+  text-decoration: underline;
+}
+
+.dashboard-ceo-notices {
+  border-top: 1px solid var(--surface-border);
+  padding-top: 12px;
+}
+
+.dashboard-ceo-notices h4 {
+  margin: 0;
+}
+
+.task-comment-mentions {
+  justify-content: flex-start;
 }
 
 .personal-dashboard-work :is(.panel, .form-grid, label, .ms-work-records > li) {

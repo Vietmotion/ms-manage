@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -16,11 +17,12 @@ import { mapDoc, serverIsoFallback } from "../../utils/firestore-map";
 
 interface CreateNotificationInput {
   recipientUid: string;
-  type: "task" | "leave" | "announcement";
+  type: NotificationRecord["type"];
   title: string;
   message: string;
   entityType: string;
   entityId: string;
+  commentId?: string;
 }
 
 export function subscribeNotifications(
@@ -32,7 +34,8 @@ export function subscribeNotifications(
   const notificationsQuery = query(
     ref,
     where("recipientUid", "==", uid),
-    orderBy("createdAt", "desc")
+    orderBy("createdAt", "desc"),
+    limit(30)
   );
 
   return onSnapshot(
@@ -66,6 +69,7 @@ export async function createNotification(input: CreateNotificationInput): Promis
     message: input.message,
     entityType: input.entityType,
     entityId: input.entityId,
+    ...(input.commentId ? { commentId: input.commentId } : {}),
     isRead: false,
     createdAt: serverTimestamp()
   });

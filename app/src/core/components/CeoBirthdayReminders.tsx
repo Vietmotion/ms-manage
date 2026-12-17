@@ -7,7 +7,7 @@ import { birthdayReminder } from "../utils/birthday-reminders";
 import { employmentDate } from "../utils/employee-pay";
 import { UiLanguageContext } from "./UiText";
 
-export function CeoBirthdayReminders({ uid }: { uid: string }) {
+export function CeoBirthdayReminders({ uid, embedded = false }: { uid: string; embedded?: boolean }) {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [compensation, setCompensation] = useState<Record<string, EmployeeCompensation>>({});
   const [today, setToday] = useState(employmentDate);
@@ -33,7 +33,7 @@ export function CeoBirthdayReminders({ uid }: { uid: string }) {
 
   if (!reminders.length) return null;
   const heading = vietnamese ? "Nhắc sinh nhật" : "Birthday reminders";
-  return <aside className="panel ceo-birthday-reminders" aria-label={heading}>
+  return <aside className={embedded ? "ceo-birthday-reminders" : "panel ceo-birthday-reminders"} aria-label={heading}>
     <Link to="/hr">{heading}</Link>
     <ul aria-live="polite">{reminders.map(({ employee, days, date }) => (
       <li key={employee.id}>

@@ -2,6 +2,7 @@ import { SearchInput } from "../../core/components/SearchInput";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { useEffect, useMemo, useRef, useState, type FormEvent, useCallback } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
 import { RichTextEditor } from "../../core/components/RichTextEditor";
 import { taskStatuses as statuses, type TaskCommentRecord, type TaskPriority, type TaskRecord, type TaskStatus } from "../../core/types/domain";
@@ -400,6 +401,8 @@ interface TodosPageProps {
 }
 
 export function TodosPage({ scope = "all", board, boards, navigation }: TodosPageProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedTaskId = searchParams.get("task");
   const [listSort, setListSort] = useState<{ column: TaskSortColumn; direction: 1 | -1 } | null>(null);
   const t = useUiText();
   const { user } = useAuth();
@@ -759,20 +762,30 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setCommentError(null);
     try {
       const createdId = await addTaskComment(selectedTask.id, user.uid, trimmedBody);
+      const mentionEmails = new Set([...trimmedBody.matchAll(/(?:^|\s)@([^\s]+@[^\s]+)/g)]
+        .map((match) => match[1].replace(/[.,!?;:]+$/, "").toLowerCase()));
+      if (!selectedTask.personal) {
+        const mentioned = Object.values(userAvatarMap).filter((profile) =>
+          profile.uid !== user.uid && mentionEmails.has(profile.email.toLowerCase()));
+        void Promise.all(mentioned.map((profile) => createNotification({
+          recipientUid: profile.uid, type: "mention", title: "You were mentioned",
+          message: selectedTask.title.slice(0, 500), entityType: "task", entityId: selectedTask.id, commentId: createdId
+        }))).catch(() => setCommentError("Đã đăng bình luận, nhưng chưa gửi được một số thông báo nhắc tên."));
+      }
       setComments((prev) => {
         if (prev.some((item) => item.id === createdId)) {
           return prev;
         }
 
         return [
-          ...prev,
           {
             id: createdId,
             taskId: selectedTask.id,
             authorUid: user.uid,
             body: trimmedBody,
             createdAt: new Date().toISOString()
-          }
+          },
+          ...prev
         ];
       });
       setCommentBody("");
@@ -783,7 +796,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     } finally {
       setIsSubmittingComment(false);
     }
-  }, [user, selectedTask, commentBody]);
+  }, [user, selectedTask, commentBody, userAvatarMap]);
 
   function formatStatusLabel(value: TaskStatus) {
     return t(statusLabels[value]);
@@ -979,6 +992,11 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       .slice(0, 8);
   }
 
+  const mentionDraft = selectedTask?.personal ? null : commentBody.match(/(?:^|\s)@([^\s]*)$/);
+  const mentionOptions = mentionDraft
+    ? getAssigneeSearchResults(mentionDraft[1]).filter((profile) => profile.email && profile.uid !== user?.uid)
+    : [];
+
   function getAvatarInitial(label: string): string {
     return label.charAt(0).toUpperCase() || "?";
   }
@@ -1052,7 +1070,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             recipientUid,
             type: "task",
             title: "New task assigned",
-            message: trimmedTitle,
+            message: trimmedTitle.slice(0, 500),
             entityType: "task",
             entityId: createdId
           }).catch((notifErr) => {
@@ -1096,6 +1114,18 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setIsDetailAssigneePickerOpen(false);
     setShowDetailModal(true);
   }
+
+  useEffect(() => {
+    if (!linkedTaskId) return;
+    const task = tasks.find((item) => item.id === linkedTaskId && (!item.personal || item.reporterUid === user?.uid));
+    if (!task) return;
+    handleTaskClick(task);
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params);
+      next.delete("task");
+      return next;
+    }, { replace: true });
+  }, [linkedTaskId, tasks, user?.uid, setSearchParams]);
 
   function dismissDetailModal() {
     setShowDetailModal(false);
@@ -1179,6 +1209,12 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setError(null);
     try {
       await updateTaskDetails(draft.id, changes);
+      if (!draft.personal && fields.assigneeUid && fields.assigneeUid !== user?.uid && "assigneeUid" in changes) {
+        void createNotification({
+          recipientUid: fields.assigneeUid, type: "task", title: "New task assigned",
+          message: fields.title.slice(0, 500), entityType: "task", entityId: draft.id
+        }).catch((error) => console.warn("Could not notify task assignee:", error));
+      }
       savedTaskRef.current = { ...draft, score: fields.score === undefined ? savedTaskRef.current?.score : fields.score };
       setSavedDetails(true);
     } catch (error) {
@@ -2386,6 +2422,12 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                         }
                       }}
                     />
+                    {mentionOptions.length > 0 && <div className="inline-actions task-comment-mentions" aria-label="Gợi ý nhắc tên">
+                      {mentionOptions.map((profile) => <button key={profile.uid} type="button" className="ghost-btn"
+                        onClick={() => setCommentBody((body) => body.replace(/@[^\s]*$/, () => `@${profile.email} `))}>
+                        {profile.displayName || profile.email}
+                      </button>)}
+                    </div>}
                     <button
                       type="button"
                       className="primary-btn comment-submit-btn"

@@ -589,10 +589,34 @@ service cloud.firestore {
       allow create, update, delete: if hasRole(['admin', 'manager', 'hr']);
     }
 
+    function validTaskNotification(data) {
+      let task = get(/databases/$(database)/documents/tasks/$(data.entityId)).data;
+      return data.entityType == 'task' && !task.get('personal', false) &&
+        (task.reporterUid == uid() || task.assigneeUid == uid() || hasRole(['admin', 'manager', 'hr'])) &&
+        ((data.type == 'task' && data.recipientUid == task.assigneeUid) ||
+          (data.type == 'mention' && data.get('commentId', null) is string &&
+            validMentionComment(data.commentId, data.entityId) &&
+            exists(/databases/$(database)/documents/taskAssigneeProfiles/$(data.recipientUid))));
+    }
+
+    function validMentionComment(commentId, taskId) {
+      let comment = get(/databases/$(database)/documents/task_comments/$(commentId)).data;
+      return comment.authorUid == uid() && comment.taskId == taskId;
+    }
+
     match /notifications/{notificationId} {
       allow read: if signedIn() && resource.data.recipientUid == uid();
-      allow create: if hasRole(['admin', 'manager', 'hr']);
-      allow update, delete: if signedIn() && resource.data.recipientUid == uid();
+      allow create: if signedIn() &&
+        ((request.resource.data.type in ['leave', 'announcement'] && hasRole(['admin', 'manager', 'hr'])) ||
+          (request.resource.data.keys().hasOnly(['recipientUid', 'type', 'title', 'message', 'entityType', 'entityId', 'commentId', 'isRead', 'createdAt']) &&
+            request.resource.data.recipientUid is string && request.resource.data.recipientUid != uid() &&
+            request.resource.data.entityId is string && request.resource.data.title is string &&
+            request.resource.data.title.size() <= 120 && request.resource.data.message is string &&
+            request.resource.data.message.size() <= 500 && request.resource.data.createdAt == request.time &&
+            request.resource.data.isRead == false && validTaskNotification(request.resource.data)));
+      allow update: if signedIn() && resource.data.recipientUid == uid() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']) && request.resource.data.isRead == true;
+      allow delete: if signedIn() && resource.data.recipientUid == uid();
     }
 
     match /task_comments/{commentId} {

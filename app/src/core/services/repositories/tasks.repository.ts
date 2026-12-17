@@ -151,6 +151,13 @@ export function subscribeTasksForUser(
   };
 }
 
+export function subscribeTasksDueOn(
+  uid: string, date: string, onData: (records: TaskRecord[]) => void, onError: (error: unknown) => void
+): Unsubscribe {
+  return onSnapshot(query(collection(db, "tasks"), where("assigneeUid", "==", uid), where("dueDate", "==", date)),
+    (snapshot) => onData(snapshot.docs.map(mapTaskDoc)), onError);
+}
+
 export async function createTask(input: CreateTaskInput): Promise<string> {
   const tasksRef = collection(db, "tasks");
   const created = await addDoc(tasksRef, {

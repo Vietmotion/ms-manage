@@ -1,5 +1,6 @@
 import { TaskScoreboard } from "../../core/components/TaskScoreboard";
 import { MyCalendarPage } from "./MyCalendarPage";
+import { DashboardNotifications } from "./DashboardNotifications";
 import { UiText } from "../../core/components/UiText";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -117,6 +118,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
       </div>
       <div className="personal-dashboard-body">
       <div className="personal-dashboard-work stack-gap">
+      <DashboardNotifications uid={uid} />
       {formError("profile")}
       {!employee && !errors.profile && <p className="panel">{profiles === null ? "Đang tải hồ sơ…" :
         profiles.length > 1 ? "Tài khoản đang gắn với nhiều hồ sơ. Liên hệ Admin để kiểm tra." :
