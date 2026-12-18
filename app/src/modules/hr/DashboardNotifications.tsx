@@ -89,6 +89,6 @@ function CeoNotices({ uid, today }: { uid: string; today: string }) {
     {probation.length > 0 && <ul className="ms-work-records">
       {probation.map((person) => <li key={person.id}><Link to="/hr">{person.name} · Lên chính thức {person.date}</Link></li>)}
     </ul>}
-    <CeoBirthdayReminders uid={uid} embedded />
+    <CeoBirthdayReminders uid={uid} embedded sharedEmployees={employees} />
   </div>;
 }

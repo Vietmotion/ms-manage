@@ -37,16 +37,22 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
   const [date, setDate] = useState(today);
   const [year, setYear] = useState(today.slice(0, 4));
   const [loadOvertime, setLoadOvertime] = useState(false);
+  const [loadLeave, setLoadLeave] = useState(false);
 
   useEffect(() => {
     const fail = (key: string, message: string) => () => setErrors((current) => ({ ...current, [key]: message }));
     const unsubscribers = [
       subscribeMyEmployee(uid, setProfiles, fail("profile", "Không tải được hồ sơ nhân sự.")),
-      subscribeMyLeaveRequests(uid, setLeaves, fail("leaveRead", "Không tải được đơn nghỉ.")),
       subscribeWorkLogs(uid, setLogs, fail("workRead", "Không tải được giờ làm."))
     ];
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [uid]);
+
+  useEffect(() => {
+    if (!loadLeave) return;
+    return subscribeMyLeaveRequests(uid, setLeaves, () =>
+      setErrors((current) => ({ ...current, leaveRead: "Không tải được đơn nghỉ." })));
+  }, [uid, loadLeave]);
 
   useEffect(() => {
     if (!loadOvertime) return;
@@ -192,7 +198,10 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                     overtimeDialog.current?.showModal();
                   }}><UiText id="Submit overtime" /></button>
                 </div>
-                <button type="button" className="primary-btn" aria-haspopup="dialog" onClick={() => leaveDialog.current?.showModal()}>
+                <button type="button" className="primary-btn" aria-haspopup="dialog" onClick={() => {
+                  setLoadLeave(true);
+                  leaveDialog.current?.showModal();
+                }}>
                   <UiText id="Request leave" />
                 </button>
               </div>

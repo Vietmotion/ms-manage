@@ -7,24 +7,30 @@ import { birthdayReminder } from "../utils/birthday-reminders";
 import { employmentDate } from "../utils/employee-pay";
 import { UiLanguageContext } from "./UiText";
 
-export function CeoBirthdayReminders({ uid, embedded = false }: { uid: string; embedded?: boolean }) {
+export function CeoBirthdayReminders({
+  uid, embedded = false, sharedEmployees
+}: { uid: string; embedded?: boolean; sharedEmployees?: EmployeeRecord[] }) {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [compensation, setCompensation] = useState<Record<string, EmployeeCompensation>>({});
   const [today, setToday] = useState(employmentDate);
   const vietnamese = useContext(UiLanguageContext) === "vi";
+  const hasSharedEmployees = sharedEmployees !== undefined;
 
   useEffect(() => {
-    const stopEmployees = subscribeEmployees(uid, "admin", setEmployees, () => setEmployees([]));
+    if (hasSharedEmployees) return;
+    return subscribeEmployees(uid, "admin", setEmployees, () => setEmployees([]));
+  }, [uid, hasSharedEmployees]);
+
+  useEffect(() => {
     const stopCompensation = subscribeEmployeeCompensation(setCompensation, () => setCompensation({}));
     const timer = window.setInterval(() => setToday(employmentDate()), 60_000);
     return () => {
-      stopEmployees();
       stopCompensation();
       window.clearInterval(timer);
     };
   }, [uid]);
 
-  const reminders = employees.flatMap((employee) => {
+  const reminders = (sharedEmployees ?? employees).flatMap((employee) => {
     const profile = compensation[employee.id]?.officialProfile;
     if (["resigned", "inactive"].includes(employee.status) || (profile?.endDate && profile.endDate < today)) return [];
     const reminder = birthdayReminder(profile?.birthDate, today);
