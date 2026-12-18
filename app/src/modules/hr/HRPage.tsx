@@ -135,7 +135,7 @@ export function HRPage() {
 
 
       {canEditEmployees && (
-        <dialog ref={createDialog} className="modal-content hr-create-dialog" aria-labelledby="hr-create-title"
+        <dialog {...{ closedby: "any" }} ref={createDialog} className="modal-content hr-create-dialog" aria-labelledby="hr-create-title"
           onCancel={(event) => { if (creating) event.preventDefault(); }}
           onClose={(event) => event.currentTarget.querySelector("form")?.reset()}>
           <header className="modal-topbar">

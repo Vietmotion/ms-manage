@@ -136,7 +136,7 @@ export function ExpensesPage() {
       </table></div> : !loadError && <p className="muted">{expenses?.length ? "Không có khoản chi phù hợp."
         : expenses ? "Chưa có khoản chi." : "Đang tải khoản chi…"}</p>}
     </>}
-    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="expense-editor"
+    {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="expense-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="expense-editor">{removing ? "Xoá khoản chi" : current ? "Sửa khoản chi" : "Thêm khoản chi"}</h2></header>
       <form className="form-grid" onSubmit={submit}>

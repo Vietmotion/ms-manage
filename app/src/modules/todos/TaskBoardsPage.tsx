@@ -68,7 +68,7 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
     {!boardId || board
       ? <TodosPage key={board?.id ?? scope} scope={scope} board={board} boards={boards ?? []} navigation={navigation} />
       : <>{navigation}{!loadError && <p role="status">{boards ? "Không tìm thấy trang con." : "Đang tải trang con…"}</p>}</>}
-    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog task-board-dialog"
+    {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog task-board-dialog"
       aria-labelledby="task-board-editor" onClose={() => setEditor(false)}
       onCancel={(event) => { if (busy) event.preventDefault(); }}>
       <h2 id="task-board-editor">Tạo trang con</h2>

@@ -102,7 +102,7 @@ function EmployeeEditorDialog({ children, onCancel }: { children: ReactNode; onC
   }, []);
 
   return (
-    <dialog ref={dialog} className="hr-editor-dialog" aria-labelledby="hr-editor-title"
+    <dialog {...{ closedby: "any" }} ref={dialog} className="hr-editor-dialog" aria-labelledby="hr-editor-title"
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -149,7 +149,7 @@ function EmployeeProfile({
     : undefined;
 
   return (
-    <dialog ref={dialog} className="hr-profile" aria-labelledby="hr-profile-title"
+    <dialog {...{ closedby: "any" }} ref={dialog} className="hr-profile" aria-labelledby="hr-profile-title"
       onClose={(event) => { if (!event.currentTarget.open) onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div className="hr-profile-content">

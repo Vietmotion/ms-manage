@@ -166,6 +166,7 @@ export async function saveJob(input: JobInput, uid: string, current?: JobRecord,
     }
     if (finance) transaction.set(financeRef, { ...finance, revision: finance.revision + 1, updatedAt: serverTimestamp() });
   });
+  return id;
 }
 
 

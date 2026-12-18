@@ -17,6 +17,7 @@ import { taskStatuses, type TaskPriority, type TaskRecord, type TaskStatus } fro
 import { mapDoc, serverIsoFallback } from "../../utils/firestore-map";
 
 interface CreateTaskInput {
+  proposedJobName?: string;
   personal?: boolean;
   boardId?: string;
   title: string;
@@ -60,6 +61,7 @@ function mapTaskDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskRecord {
   return mapDoc<TaskRecord>(docSnap, (id, data, toIsoDate) => ({
     id,
     personal: data.personal === true,
+    proposedJobName: typeof data.proposedJobName === "string" ? data.proposedJobName : undefined,
     boardId: typeof data.boardId === "string" ? data.boardId : undefined,
     title: data.title ?? "",
     jobId: typeof data.jobId === "string" ? data.jobId : null,
@@ -162,6 +164,7 @@ export async function createTask(input: CreateTaskInput): Promise<string> {
   const tasksRef = collection(db, "tasks");
   const created = await addDoc(tasksRef, {
     ...(input.personal ? { personal: true } : {}),
+    ...(input.proposedJobName ? { proposedJobName: input.proposedJobName } : {}),
     ...(input.boardId ? { boardId: input.boardId } : {}),
     title: input.title,
     ...(input.jobId === undefined ? {} : { jobId: input.jobId }),

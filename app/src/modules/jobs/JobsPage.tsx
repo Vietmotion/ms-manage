@@ -123,7 +123,7 @@ export function JobsPage() {
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
-    {canManage && <dialog ref={jobDialog} className="modal-content hr-create-dialog" aria-labelledby="job-editor-title"
+    {canManage && <dialog {...{ closedby: "any" }} ref={jobDialog} className="modal-content hr-create-dialog" aria-labelledby="job-editor-title"
       onCancel={(event) => { if (busy) event.preventDefault(); }}
       onClose={() => setEditing(null)}>
       <header className="modal-topbar">

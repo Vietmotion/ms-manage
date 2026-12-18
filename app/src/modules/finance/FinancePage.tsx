@@ -110,7 +110,7 @@ function FinanceLedger({ uid, canEdit, canEditProjects }: { uid: string; canEdit
           onReceipt={(jobId, entry) => open({ jobId, entry })}
           onDeleteReceipt={(entry) => open({ jobId: entry.jobId, entry, remove: true })} />
       : !loadError && <p className="muted">Đang tải bảng dự án…</p>}
-    {action && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-editor"
+    {action && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setAction(null)}>
       <header className="modal-topbar"><h2 id="finance-editor">{action.remove ? "Xóa khoản thực thu" : action.entry ? "Sửa khoản thực thu" : "Ghi thực thu"}</h2></header>
       {job && <p>{job.name} · {jobDisplayId(job)}</p>}

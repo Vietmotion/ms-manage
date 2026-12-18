@@ -125,7 +125,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
         "Tài khoản chưa liên kết với hồ sơ nhân sự. Admin có thể liên kết bằng email Google bạn dùng để đăng nhập."}</p>}
       {employee && owner && <>
         {notice && <p className="dashboard-feedback" role="status">{notice}</p>}
-          <dialog ref={leaveDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
+          <dialog {...{ closedby: "any" }} ref={leaveDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
             aria-labelledby="dashboard-leave-title" onCancel={(event) => { if (activeForm === "leave") event.preventDefault(); }}>
             <h3 id="dashboard-leave-title"><UiText id="Request leave" /></h3>
             <form className="form-grid" onSubmit={(event) => void submit(event, "leave", "Đã gửi đơn xin nghỉ.", async (data) => {
@@ -198,7 +198,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
               </div>
             </form>
           </section>
-        <dialog ref={overtimeDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
+        <dialog {...{ closedby: "any" }} ref={overtimeDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
           aria-labelledby="dashboard-overtime-title" onCancel={(event) => { if (activeForm) event.preventDefault(); }}>
           <h3 id="dashboard-overtime-title"><UiText id="Submit overtime" /></h3>
           <section className="stack-gap">

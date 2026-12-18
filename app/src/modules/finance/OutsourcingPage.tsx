@@ -162,7 +162,7 @@ export function OutsourcingPage() {
       </tr>)}</tbody>
     </table></div> : !loadError && <p className="muted">{contracts?.length ? "Không có khoản outsource phù hợp."
       : contracts ? "Chưa có khoản outsource." : "Đang tải hợp đồng outsource…"}</p>}
-    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog outsourcing-dialog" aria-labelledby="outsourcing-editor"
+    {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog outsourcing-dialog" aria-labelledby="outsourcing-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="outsourcing-editor">{removing ? "Xoá khoản outsource" : current ? "Sửa khoản outsource" : "Thêm khoản outsource"}</h2></header>
       <form className="form-grid" onSubmit={submit}>

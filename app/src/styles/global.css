@@ -823,7 +823,7 @@ a {
 .tasks-table {
   border: 1px solid var(--table-border);
   border-radius: 6px;
-  overflow: hidden;
+  overflow-x: auto;
   margin-top: 10px;
   background: color-mix(in srgb, var(--table-row-bg) 78%, transparent);
 }
@@ -833,9 +833,7 @@ a {
 }
 
 .kanban-board {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(260px, 1fr);
+  display: flex;
   gap: 12px;
   overflow-x: auto;
   padding-bottom: 4px;
@@ -1054,10 +1052,8 @@ a {
 .timeline-row-track::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 36px;
-  border-top: 1px solid var(--table-border);
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0 35px, var(--timeline-track-divider, var(--table-border)) 35px 36px);
   pointer-events: none;
   z-index: 1;
 }
@@ -1082,36 +1078,44 @@ a {
 }
 
 :root[data-theme-mode="dark"] .timeline-board {
+  --timeline-grid-bg: color-mix(in srgb, var(--surface-1) 88%, black);
+  --timeline-weekend-bg: color-mix(in srgb, var(--timeline-grid-bg) 73%, black);
   --timeline-grid-line: color-mix(in srgb, var(--field-border) 43%, transparent);
 }
 
 :root[data-theme-mode="dark"] .timeline-board :is(
   .timeline-days-header, .timeline-lanes-header, .timeline-lane-label-row, .timeline-row-track
-),
-:root[data-theme-mode="dark"] .timeline-board .timeline-row-track::after {
+) {
   border-block-color: var(--timeline-grid-line);
 }
 
-:root[data-theme-mode="dark"] :is(.timeline-day-head-weekend, .timeline-row-day-weekend) {
-  background: color-mix(in srgb, var(--surface-2) 85%, black);
+:root[data-theme-mode="dark"] .timeline-board .timeline-row-track {
+  --timeline-track-divider: var(--timeline-grid-line);
 }
 
-:root[data-theme-mode="dark"] :is(
-  .timeline-day-head-weekend.timeline-day-head-today,
-  .timeline-row-day-weekend.timeline-row-day-today
-) {
-  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface-2));
+:root[data-theme-mode="dark"] .timeline-board :is(.timeline-days-header, .timeline-row-day) {
+  background: var(--timeline-grid-bg);
+}
+
+:root[data-theme-mode="dark"] .timeline-board :is(.timeline-day-head-weekend, .timeline-row-day-weekend) {
+  background: var(--timeline-weekend-bg);
+}
+
+:root[data-theme-mode="dark"] .timeline-board :is(.timeline-day-head-today, .timeline-row-day-today) {
+  background: color-mix(in srgb, var(--accent-soft) 18%, var(--timeline-grid-bg));
 }
 
 .timeline-event-bar {
+  --timeline-deadline: color-mix(in srgb, #d34e60 50%, var(--surface-2));
+  --timeline-deadline-soft: color-mix(in srgb, #d34e60 28%, var(--surface-2));
   position: absolute;
   top: 7px;
   z-index: 2;
   height: 26px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--accent-500) 30%, var(--app-bg-end));
+  background-color: color-mix(in srgb, var(--accent-500) var(--timeline-task-tint, 10%), var(--surface-2));
   color: var(--text-primary);
-  border: 1px solid var(--accent-600);
+  border: 1px solid color-mix(in srgb, var(--accent-600) var(--timeline-task-border, 22%), var(--table-border));
   text-align: left;
   padding: 0 12px;
   font-size: 0.79rem;
@@ -1127,8 +1131,32 @@ a {
   user-select: none;
 }
 
-.timeline-event-bar-row-1 {
-  top: 39px;
+.timeline-event-bar[data-status="in_progress"] {
+  --timeline-task-tint: 40%;
+  --timeline-task-border: 85%;
+}
+
+.timeline-event-bar[data-status="todo"] {
+  --timeline-task-tint: 23%;
+  --timeline-task-border: 48%;
+}
+
+.timeline-lane-label-row[data-status="in_progress"] {
+  background: color-mix(in srgb, var(--accent-500) 18%, var(--surface-2));
+}
+
+.timeline-event-bar[data-status="done"] {
+  --timeline-task-tint: 0%;
+  --timeline-task-border: 0%;
+  --timeline-deadline: color-mix(in srgb, #d34e60 22%, var(--surface-2));
+  --timeline-deadline-soft: color-mix(in srgb, #d34e60 12%, var(--surface-2));
+  color: var(--text-muted);
+}
+
+.timeline-event-bar-deadline {
+  --timeline-deadline-glow: 5px 0 6px -4px var(--timeline-deadline);
+  border-right-color: var(--timeline-deadline);
+  box-shadow: var(--timeline-deadline-glow);
 }
 
 .timeline-event-bar-moving {
@@ -1192,10 +1220,13 @@ a {
 
 .timeline-event-bar:hover {
   filter: brightness(1.02);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent-soft) 26%, transparent);
+  box-shadow: var(--timeline-deadline-glow, 0 0 transparent),
+    0 8px 18px color-mix(in srgb, var(--accent-soft) 26%, transparent);
 }
 
 .kanban-column {
+  flex: 1 0 260px;
+  min-width: 0;
   border: 1px solid var(--table-border);
   border-radius: 6px;
   background: color-mix(in srgb, var(--table-row-bg) 74%, transparent);
@@ -1273,6 +1304,86 @@ a {
   gap: 10px;
   align-items: center;
   padding: 10px 12px;
+  min-width: 680px;
+}
+
+.tasks-table-row > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.task-section-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.todo-results-toolbar .task-section-toggle {
+  padding: 0;
+}
+
+.kanban-column-header.task-section-toggle {
+  background: var(--table-header-bg);
+  border-bottom: 1px solid var(--table-border);
+}
+
+.kanban-column[data-collapsed="true"] {
+  flex: 0 0 42px;
+}
+
+.kanban-column[data-collapsed="true"] .kanban-column-header {
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-inline: 4px;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.kanban-column[data-collapsed="true"] .kanban-column-header strong {
+  writing-mode: vertical-rl;
+}
+
+.task-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-detail-footer {
+  margin-top: 1rem;
+}
+
+.task-saved-status {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.task-detail-menu {
+  position: relative;
+}
+
+.task-detail-menu > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.task-detail-menu > button {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  white-space: nowrap;
+  z-index: 2;
 }
 
 .tasks-sort-button {
@@ -1869,9 +1980,31 @@ a {
   border-right: 1px solid var(--modal-divider);
 }
 
-.task-detail-left .form-grid {
+.task-detail-left > .form-grid {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.task-detail-left .rte-label,
+.task-detail-left .rte-wrapper {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.task-detail-left .rte-wrapper {
+  min-height: 180px;
+  max-height: none;
+}
+
+.task-detail-left .rte-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-detail-left .rte-content .tiptap {
   flex: 1;
-  min-height: 0;
 }
 
 .task-detail-right {
@@ -2408,6 +2541,7 @@ a {
   }
 
   .task-detail-left {
+    flex: 0 0 auto;
     padding-right: 0;
     border-right: 0;
   }
@@ -3649,6 +3783,14 @@ input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"], 
 
 :is(.modal-content, .hr-editor-dialog) .form-grid label > :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
   background-color: color-mix(in srgb, var(--field-bg) 88%, var(--accent-500));
+}
+
+.task-job-picker:not(:focus-within) > .tasks-assignee-suggestions {
+  display: none;
+}
+
+.create-task-modal .form-grid label > input.task-create-title-input {
+  background-color: var(--field-bg);
 }
 
 .task-job-score-row {

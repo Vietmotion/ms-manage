@@ -209,7 +209,7 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
       })}</tbody>
     </table></div>
     {!visible.length && <p className="muted">{activeProjects.length ? "Không có dự án phù hợp." : "Chưa có dự án."}</p>}
-    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-project-editor"
+    {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="finance-project-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <header className="modal-topbar"><h2 id="finance-project-editor">{current ? "Sửa dự án" : "Thêm dự án"}</h2></header>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>

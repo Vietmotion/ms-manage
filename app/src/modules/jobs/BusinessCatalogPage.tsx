@@ -111,7 +111,7 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
           {canEdit && <td><button type="button" className="ghost-btn" onClick={() => open(record)}><UiText id="Edit" /></button></td>}
         </tr>)}</tbody>
       </table></div>}
-    {editor && <dialog ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="company-editor"
+    {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="company-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
       <h2 id="company-editor">{current ? "Chỉnh sửa công ty" : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>

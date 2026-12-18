@@ -20,6 +20,7 @@ export const taskStatuses = ["backlog", "todo", "in_progress", "waiting_on_clien
 export type TaskStatus = typeof taskStatuses[number];
 
 export interface TaskRecord {
+  proposedJobName?: string;
   personal?: boolean;
   boardId?: string;
   id: string;

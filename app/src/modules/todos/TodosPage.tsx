@@ -6,7 +6,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
 import { RichTextEditor } from "../../core/components/RichTextEditor";
 import { taskStatuses as statuses, type TaskCommentRecord, type TaskPriority, type TaskRecord, type TaskStatus } from "../../core/types/domain";
-import { isCeo } from "../../core/types/auth";
+import { canReadFinance, isCeo } from "../../core/types/auth";
 import { db } from "../../firebase/config";
 import {
   createTask,
@@ -21,10 +21,10 @@ import {
   addTaskComment,
   subscribeTaskComments
 } from "../../core/services/repositories/task-comments.repository";
-import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { jobDisplayId, saveJob, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
-import type { TaskBoard } from "../../core/services/repositories/task-boards.repository";
-import { suggestNames } from "../jobs/NameSuggestions";
+import { addJobToTaskBoard, type TaskBoard } from "../../core/services/repositories/task-boards.repository";
+import { exactName, suggestNames } from "../jobs/NameSuggestions";
 
 const priorities: TaskPriority[] = ["low", "medium", "high", "critical"];
 const sortableTaskColumns = ["#", "Task", "Status", "Priority", "Due Day", "Assignee"] as const;
@@ -56,6 +56,7 @@ interface TimelineEventBar {
   startIndex: number;
   span: number;
   rowIndex: number;
+  showsDeadline: boolean;
 }
 
 type TimelineResizeEdge = "start" | "end";
@@ -99,7 +100,6 @@ const TIMELINE_DAY_WIDTH = 74;
 function timelineDayWidth(panel: HTMLElement | null) {
   return panel?.querySelector(".timeline-day-head")?.getBoundingClientRect().width || TIMELINE_DAY_WIDTH;
 }
-const TIMELINE_HEADER_HEIGHT = 58;
 const TIMELINE_ROW_HEIGHT = 72;
 
 function startOfDayLocal(value: Date): Date {
@@ -256,7 +256,7 @@ function DateRangeEditor({
       >
         <span className="date-range-summary-value">{summary}</span>
       </button>
-      <dialog ref={dialog} className="modal-content task-date-dialog" aria-label={t(label)}
+      <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content task-date-dialog" aria-label={t(label)}
         onClose={(event) => { if (!event.currentTarget.open) setDraft(null); }}>
         {draft && <>
           <header className="modal-topbar"><h3>{t(label)}</h3></header>
@@ -401,6 +401,8 @@ interface TodosPageProps {
 }
 
 export function TodosPage({ scope = "all", board, boards, navigation }: TodosPageProps) {
+  const [tasksExpanded, setTasksExpanded] = useState(true);
+  const [collapsedColumns, setCollapsedColumns] = useState<TaskStatus[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedTaskId = searchParams.get("task");
   const [listSort, setListSort] = useState<{ column: TaskSortColumn; direction: 1 | -1 } | null>(null);
@@ -469,6 +471,19 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const commentListRef = useRef<HTMLDivElement | null>(null);
+  const taskDetailMenuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (!showDetailModal) return;
+    function closeMenuOnOutsideClick(event: PointerEvent) {
+      const menu = taskDetailMenuRef.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", closeMenuOnOutsideClick, true);
+    return () => document.removeEventListener("pointerdown", closeMenuOnOutsideClick, true);
+  }, [showDetailModal]);
   const [userAvatarMap, setUserAvatarMap] = useState<Record<string, UserAvatarProfile>>({});
   const [detailAssigneeQuery, setDetailAssigneeQuery] = useState("");
   const [isDetailAssigneePickerOpen, setIsDetailAssigneePickerOpen] = useState(false);
@@ -561,8 +576,10 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       const bars: TimelineEventBar[] = [];
       barsByLane.set(key, bars);
       const tasksByLane = [...(lanes.get(key) ?? [])].sort((left, right) => {
-        const leftDue = getTaskSchedule(left).end ?? getTaskSchedule(left).start;
-        const rightDue = getTaskSchedule(right).end ?? getTaskSchedule(right).start;
+        const leftSchedule = getTaskSchedule(left);
+        const rightSchedule = getTaskSchedule(right);
+        const leftDue = leftSchedule.start ?? leftSchedule.end;
+        const rightDue = rightSchedule.start ?? rightSchedule.end;
         if (!leftDue && !rightDue) {
           return taskTitle(left).localeCompare(taskTitle(right));
         }
@@ -575,7 +592,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
         return leftDue.getTime() - rightDue.getTime();
       });
 
-      const rowEnds: Array<number> = [-1, -1];
+      const rowEnds: number[] = [];
 
       tasksByLane.forEach((task) => {
         const schedule = getTaskSchedule(task);
@@ -600,15 +617,16 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
         let rowIndex = rowEnds.findIndex((lastEnd) => startIndex > lastEnd);
         if (rowIndex < 0) {
-          rowIndex = rowEnds[0] <= rowEnds[1] ? 0 : 1;
+          rowIndex = rowEnds.length;
         }
-        rowEnds[rowIndex] = Math.max(rowEnds[rowIndex], endIndex);
+        rowEnds[rowIndex] = endIndex;
 
         bars.push({
           task,
           startIndex,
           span,
-          rowIndex
+          rowIndex,
+          showsDeadline: schedule.end !== null && endDate.getTime() <= rangeEnd.getTime()
         });
       });
     });
@@ -618,6 +636,11 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       laneOrder,
       lanes,
       barsByLane,
+      laneHeights: new Map(laneOrder.map(({ key }) => [
+        key, Math.max(TIMELINE_ROW_HEIGHT, (barsByLane.get(key) ?? []).reduce(
+          (height, bar) => Math.max(height, (bar.rowIndex + 1) * (TIMELINE_ROW_HEIGHT / 2)), 0
+        ))
+      ])),
       monthLabel: timelineAnchorDate.toLocaleDateString(undefined, {
         month: "long",
         year: "numeric"
@@ -1011,16 +1034,22 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setIsCreating(false);
   }
 
+  async function resolveTaskJob(name: string, uid: string, targetBoard?: TaskBoard) {
+    const existing = jobs.find((job) => job.status === "active" && exactName(job.name) === exactName(name));
+    if (targetBoard && !targetBoard.jobIds.includes(existing?.id ?? "") && targetBoard.jobIds.length >= 100) {
+      throw new Error("Trang con đã đủ 100 job.");
+    }
+    const id = existing?.id ?? await saveJob({ name, customer: "", receivedDate: "", phase: "contact" }, uid);
+    if (targetBoard && !targetBoard.jobIds.includes(id)) await addJobToTaskBoard(targetBoard.id, id);
+    return id;
+  }
+
   async function onCreateTask() {
     if (!user) {
       setError("User not authenticated");
       return;
     }
 
-    if (createJobQuery.trim() && !createJobId) {
-      setError("Chọn job trong danh sách gợi ý hoặc xóa tên job để tạo task riêng.");
-      return;
-    }
     const job = createJobId ? jobsById.get(createJobId) : undefined;
     if (!title.trim() || (createJobId && (job?.status !== "active" || (board && !board.jobIds.includes(createJobId))))) {
       setError("Nhập tên task và chọn job đang hoạt động nếu cần liên kết.");
@@ -1044,11 +1073,18 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setIsCreating(true);
 
     try {
+      let jobId = job?.id ?? null;
+      const enteredJobName = createJobQuery.trim();
+      const canAddJob = scope !== "mine" && canReadFinance(user);
+      if (!jobId && enteredJobName && canAddJob) {
+        jobId = await resolveTaskJob(enteredJobName, user.uid, board).catch(() => null);
+      }
       const createdId = await createTask({
         title: trimmedTitle,
         personal: scope === "mine",
         boardId: board?.id,
-        jobId: job?.id ?? null,
+        jobId,
+        proposedJobName: !jobId && enteredJobName ? enteredJobName : undefined,
         description: trimmedDescription,
         assigneeUid: normalizedAssigneeUid,
         assigneeUids: normalizedAssigneeUids,
@@ -1225,12 +1261,36 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     }
   }
 
-  async function onDeleteTask(id: string) {
+  async function linkProposedTaskJob(task: TaskRecord) {
+    if (!user || !canReadFinance(user) || !task.proposedJobName || task.personal || isSavingDetails) return;
+    setIsSavingDetails(true);
+    setError(null);
     try {
-      await deleteTask(id);
+      const targetBoard = boards.find((item) => item.id === task.boardId);
+      if (task.boardId && !targetBoard) throw new Error("Chưa tải được trang con của task.");
+      const jobId = await resolveTaskJob(task.proposedJobName, user.uid, targetBoard);
+      await updateTaskDetails(task.id, { jobId });
+      if (savedTaskRef.current?.id === task.id) savedTaskRef.current = { ...savedTaskRef.current, jobId };
+      setSelectedTask((current) => current?.id === task.id ? { ...current, jobId } : current);
+      setSavedDetails(true);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không thể thêm job vào danh mục.");
+    } finally {
+      setIsSavingDetails(false);
+    }
+  }
+
+  async function onDeleteTask(task: TaskRecord) {
+    if (isSavingDetails || task.scoreApproved || !window.confirm(`Xóa task “${task.title}”?`)) return;
+    setIsSavingDetails(true);
+    try {
+      await deleteTask(task.id);
+      dismissDetailModal();
     } catch (err) {
       console.error(err);
-      setError("Failed to delete task.");
+      setError("Không xóa được task.");
+    } finally {
+      setIsSavingDetails(false);
     }
   }
 
@@ -1436,11 +1496,9 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       let nextStatus = timelineMove.originalStatus;
       const panel = timelineCalendarPanelRef.current;
       if (panel) {
-        const rect = panel.getBoundingClientRect();
-        const relativeY = event.clientY - rect.top - TIMELINE_HEADER_HEIGHT;
-        const rawRowIndex = Math.floor(relativeY / TIMELINE_ROW_HEIGHT);
-        const clampedRowIndex = Math.max(0, Math.min(timelineModel.laneOrder.length - 1, rawRowIndex));
-        nextStatus = timelineModel.laneOrder[clampedRowIndex]?.key ?? timelineMove.originalStatus;
+        const tracks = Array.from(panel.querySelectorAll(".timeline-row-track"));
+        const index = tracks.findIndex((track) => event.clientY < track.getBoundingClientRect().bottom);
+        nextStatus = timelineModel.laneOrder[index < 0 ? tracks.length - 1 : index]?.key ?? timelineMove.originalStatus;
       }
 
       if (shiftDays !== 0 || nextStatus !== timelineMove.originalStatus) {
@@ -1617,7 +1675,11 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
       <div className="panel todo-results-panel">
         <div className="todo-results-toolbar">
-          <h3>Tasks ({filteredTasks.length})</h3>
+          <h3><button type="button" className="task-section-toggle" aria-expanded={tasksExpanded}
+            onClick={() => setTasksExpanded((expanded) => !expanded)}>
+            <span aria-hidden="true">{tasksExpanded ? "▾" : "▸"}</span> Tasks ({filteredTasks.length})
+          </button></h3>
+        {tasksExpanded && <>
         <div className="todo-view-switch" role="tablist" aria-label="Task view mode">
           <button
             type="button"
@@ -1649,8 +1711,10 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             placeholder={t("Search by task title or description")}
           />
         </div>
+        </>}
 
         </div>
+        {tasksExpanded && <>
         {loading && <p><UiText id="Loading tasks..." /></p>}
         {error && <p className="error-text">{error}</p>}
         {!loading && filteredTasks.length === 0 ? <p><UiText id="No tasks found." /></p> : null}
@@ -1735,6 +1799,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             {kanbanColumns.map((column) => (
               <section
                 key={column.key}
+                data-collapsed={collapsedColumns.includes(column.key)}
                 className={
                   dragOverStatus === column.key ? "kanban-column kanban-column-drop-active" : "kanban-column"
                 }
@@ -1756,11 +1821,15 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                   void onKanbanDrop(column.key);
                 }}
               >
-                <header className="kanban-column-header">
+                <button type="button" className="kanban-column-header task-section-toggle"
+                  aria-expanded={!collapsedColumns.includes(column.key)}
+                  onClick={() => setCollapsedColumns((previous) => previous.includes(column.key)
+                    ? previous.filter((key) => key !== column.key) : [...previous, column.key])}>
+                  <span aria-hidden="true">{collapsedColumns.includes(column.key) ? "▸" : "◂"}</span>
                   <strong>{column.label}</strong>
                   <span>{column.tasks.length}</span>
-                </header>
-                <div className="kanban-column-list">
+                </button>
+                {!collapsedColumns.includes(column.key) && <div className="kanban-column-list">
                   {column.tasks.length === 0 ? <p className="muted"><UiText id="No tasks" /></p> : null}
                   {column.tasks.map((task) => {
                     const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
@@ -1808,7 +1877,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                       </button>
                     );
                   })}
-                </div>
+                </div>}
               </section>
             ))}
           </div>
@@ -1861,7 +1930,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
               <aside className="timeline-lanes-panel">
                 <div className="timeline-lanes-header" />
                 {timelineModel.laneOrder.map((lane) => (
-                  <div key={lane.key} className="timeline-lane-label-row">
+                  <div key={lane.key} className="timeline-lane-label-row" data-status={lane.key} style={{ height: timelineModel.laneHeights.get(lane.key) }}>
                     <div className="timeline-lane-label-main">{lane.label}</div>
                     <div className="timeline-lane-subline">
                       ({timelineModel.lanes.get(lane.key)?.length ?? 0}) {lane.subtitle}
@@ -1891,7 +1960,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
                 <div className="timeline-rows-wrap">
                   {timelineModel.laneOrder.map((lane) => (
-                    <div key={lane.key} className="timeline-row-track">
+                    <div key={lane.key} className="timeline-row-track" style={{ height: timelineModel.laneHeights.get(lane.key) }}>
                       <div className="timeline-row-columns" aria-hidden="true">
                         {timelineModel.days.map((date) => (
                           <span
@@ -1910,16 +1979,21 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                         <button
                           key={bar.task.id}
                           type="button"
+                          data-status={lane.key}
                           className={[
                             "timeline-event-bar",
-                            bar.rowIndex === 1 ? "timeline-event-bar-row-1" : "",
+                            bar.showsDeadline ? "timeline-event-bar-deadline" : "",
                             timelineMove?.taskId === bar.task.id ? "timeline-event-bar-moving" : ""
                           ]
                             .filter(Boolean)
                             .join(" ")}
                           style={{
+                            top: 7 + bar.rowIndex * (TIMELINE_ROW_HEIGHT / 2),
                             left: `calc(${100 * bar.startIndex / timelineModel.days.length}% + 4px)`,
-                            width: `calc(${100 * bar.span / timelineModel.days.length}% - 8px)`
+                            width: `calc(${100 * bar.span / timelineModel.days.length}% - 8px)`,
+                            backgroundImage: bar.showsDeadline
+                              ? `linear-gradient(to right, transparent ${100 - 100 / bar.span}%, var(--timeline-deadline) ${100 - 75 / bar.span}%, var(--timeline-deadline-soft) 100%)`
+                              : undefined
                           }}
                           onPointerDown={(event) => {
                             const target = event.target as HTMLElement;
@@ -1959,6 +2033,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             </div>
           </div>
         )}
+        </>}
       </div>
 
       {showCreateModal && (
@@ -1967,13 +2042,15 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             <h2><UiText id="Create New Task" /></h2>
             {error && <p className="error-text">{error}</p>}
             <form className="form-grid" onSubmit={handleCreateSubmit}>
-              <div className="tasks-assignee-picker">
+              <div className="tasks-assignee-picker task-job-picker">
                 <label>Job
-                  <SearchInput value={createJobQuery} placeholder="Tìm theo tên hoặc mã job"
+                  <SearchInput value={createJobQuery} maxLength={120} placeholder="Tìm theo tên hoặc mã job"
                     onChange={(event) => { setCreateJobQuery(event.target.value); setCreateJobId(""); }} />
                 </label>
                 {!createJobId && createJobQuery.trim() && <div className="tasks-assignee-suggestions">
-                  {createJobCandidates.length === 0 && <div className="tasks-assignee-suggestion-empty">Không tìm thấy job phù hợp.</div>}
+                  {createJobCandidates.length === 0 && <div className="tasks-assignee-suggestion-empty">
+                    {scope !== "mine" && canReadFinance(user) ? "Tên mới sẽ được thêm vào danh mục khi tạo task." : "Tên mới sẽ được lưu cùng task."}
+                  </div>}
                   {createJobCandidates.map((job) => <button key={job.id} type="button" className="tasks-assignee-suggestion"
                     onClick={() => { setCreateJobId(job.id); setCreateJobQuery(job.name); }}>
                     <span className="tasks-assignee-suggestion-text"><strong>{job.name}</strong><small>{jobDisplayId(job)}</small></span>
@@ -1981,7 +2058,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                 </div>}
               </div>
               {jobsError && <p className="error-text">{jobsError}</p>}
-              <label>Task <input value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
+              <label>Task <input className="task-create-title-input" value={title} onChange={(event) => setTitle(event.target.value)} required /></label>
 
               <div className="todo-create-inline">
                 <div className="todo-assignee-field">
@@ -2105,12 +2182,12 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                 <RichTextEditor value={description} onChange={setDescription} placeholder={t("Add a description...")} />
               </div>
 
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <button type="submit" className="primary-btn" disabled={isCreating}>
-                  {isCreating ? "Creating..." : "Create task"}
-                </button>
+              <div className="task-form-actions">
                 <button type="button" className="ghost-btn" onClick={handleCloseCreateModal}>
                   <UiText id="Cancel" />
+                </button>
+                <button type="submit" className="primary-btn" disabled={isCreating}>
+                  {isCreating ? "Creating..." : "Create task"}
                 </button>
               </div>
             </form>
@@ -2132,6 +2209,11 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="modal-topbar">
+              {!selectedTask.scoreApproved && <details ref={taskDetailMenuRef} className="task-detail-menu">
+                <summary className="ghost-btn" aria-label="Thao tác task">⋯</summary>
+                <button type="button" className="danger-btn" disabled={isSavingDetails}
+                  onClick={() => void onDeleteTask(selectedTask)}>Xóa task</button>
+              </details>}
               <button type="button" className="modal-close-btn" onClick={closeDetailModal}>
                 X
               </button>
@@ -2170,6 +2252,11 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                           onClick={() => void onReviewScore()}><UiText id="Update score" /></button>}
                     </div>
                   </div>
+                  {selectedTask.proposedJobName && !selectedTask.jobId && <div className="inline-actions">
+                    <span className="muted">Tên job đề xuất · {selectedTask.proposedJobName}</span>
+                    {!selectedTask.personal && canReadFinance(user) && <button type="button" className="ghost-btn"
+                      disabled={isSavingDetails} onClick={() => void linkProposedTaskJob(selectedTask)}>Thêm và gắn job</button>}
+                  </div>}
                   {error && <p className="error-text" role="alert">{error}</p>}
                   <div className="todo-detail-inline">
                     <div className="todo-assignee-field">
@@ -2349,23 +2436,12 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                     />
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
+                <div className="task-form-actions task-detail-footer">
+                  {savedDetails && !error && !Object.keys(detailChanges(selectedTask)).length &&
+                    <span className="task-saved-status" role="status"><span aria-hidden="true">✓</span> Đã lưu</span>}
                   <button type="button" className="primary-btn" disabled={isSavingDetails}
                     onClick={() => void saveTaskDetails(selectedTask)}>
                     {isSavingDetails ? "Đang lưu…" : <UiText id="Save" />}
-                  </button>
-                  {savedDetails && !error && !Object.keys(detailChanges(selectedTask)).length &&
-                    <span className="muted" role="status">Đã lưu</span>}
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    disabled={selectedTask.scoreApproved || isSavingDetails}
-                    onClick={() => {
-                      void onDeleteTask(selectedTask.id);
-                      dismissDetailModal();
-                    }}
-                  >
-                    Delete
                   </button>
                 </div>
               </div>
