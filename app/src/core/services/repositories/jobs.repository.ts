@@ -1,3 +1,4 @@
+import { archiveRecord } from "./deleted-records.repository";
 import { collection, doc, getDocFromServer, onSnapshot, runTransaction, serverTimestamp, type Transaction } from "firebase/firestore";
 import { db } from "../../../firebase/config";
 
@@ -60,6 +61,7 @@ export async function deleteFinanceProject(id: string) {
     const job = await transaction.get(ref);
     if (!job.exists()) throw new Error("Không tìm thấy dự án.");
     if (job.data().deleted === true) return;
+    archiveRecord(transaction, job);
     transaction.update(ref, { deleted: true, status: "archived", phase: "canceled", updatedAt: serverTimestamp() });
   });
 }

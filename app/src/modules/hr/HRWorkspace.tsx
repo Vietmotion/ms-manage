@@ -1,7 +1,8 @@
 import { UiText } from "../../core/components/UiText";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
-import { canReadHr } from "../../core/types/auth";
+import { canReadHr, isCeo } from "../../core/types/auth";
+import { WorkspaceExportButton } from "../../core/components/WorkspaceExportButton";
 
 const tabClass = ({ isActive }: { isActive: boolean }) => isActive ? "primary-btn" : "ghost-btn";
 
@@ -16,6 +17,7 @@ export function HRWorkspace() {
           <NavLink to="/hr" end className={tabClass}><UiText id="HR" /></NavLink>
           <NavLink to="/hr/leave" className={tabClass}><UiText id="Leave reviews" /></NavLink>
           {(user.role === "admin" || user.accessTeam === "admin") && <NavLink to="/hr/overtime" className={tabClass}><UiText id="Overtime reviews" /></NavLink>}
+          {isCeo(user) && <WorkspaceExportButton workspace="hr" />}
         </nav>
       )}
       <Outlet />

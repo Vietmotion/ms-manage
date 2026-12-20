@@ -1,3 +1,4 @@
+import { archiveRecord } from "./deleted-records.repository";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../firebase/config";
 
@@ -61,9 +62,11 @@ export async function saveExpense(fields: ExpenseFields, current?: Expense) {
 export async function deleteExpense(expense: Expense) {
   const ref = doc(db, "financeExpenses", expense.id);
   await runTransaction(db, async (transaction) => {
-    if ((await transaction.get(ref)).data()?.revision !== expense.revision) {
+    const snapshot = await transaction.get(ref);
+    if (snapshot.data()?.revision !== expense.revision) {
       throw new Error("Khoản chi đã thay đổi. Kiểm tra lại trước khi xoá.");
     }
+    archiveRecord(transaction, snapshot);
     transaction.delete(ref);
   });
 }

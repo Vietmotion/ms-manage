@@ -49,7 +49,7 @@ export function MainboardPage() {
 
     const unsubscribe = subscribeTasksForUser(
       user.uid,
-      user.role,
+      "all",
       (records) => {
         setTasks(records);
         setLoadingTasks(false);

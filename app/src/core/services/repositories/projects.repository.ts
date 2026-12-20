@@ -1,7 +1,7 @@
+import { archiveAndDelete } from "./deleted-records.repository";
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   onSnapshot,
   orderBy,
@@ -87,5 +87,5 @@ export async function updateProjectStatus(id: string, status: ProjectRecord["sta
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await deleteDoc(doc(db, "projects", id));
+  await archiveAndDelete(doc(db, "projects", id));
 }

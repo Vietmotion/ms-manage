@@ -22,6 +22,7 @@ import {
 } from "react";
 import { auth, db, firebaseSetup, googleProvider } from "../../firebase/config";
 import type { AccessStatus, AccessTeam, AppUser, UserRole } from "../types/auth";
+import { ceoEmail } from "../types/auth";
 
 interface AuthContextValue {
   user: AppUser | null;
@@ -69,6 +70,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       if (!firebaseUser) return;
 
+      if (!firebaseUser.emailVerified || !/^[^@]+@mightystone\.vn$/i.test(firebaseUser.email ?? "")) {
+        setUser({ ...buildBaseUser(firebaseUser), accessStatus: "rejected" });
+        setLoading(false);
+        return;
+      }
+
       const baseUser = buildBaseUser(firebaseUser);
       const ref = doc(db, "users", firebaseUser.uid);
       let creatingProfile = false;
@@ -113,7 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           sawProfile = true;
           window.clearTimeout(profileTimeout);
-          const accessStatus = (data.accessStatus as AccessStatus | undefined) ?? "approved";
+          const accessStatus = (data.accessStatus as AccessStatus | undefined) ??
+            (firebaseUser.email === ceoEmail && data.role === "admin" ? "approved" : "pending");
           if (accessStatus === "approved") {
             const assignee = { displayName: data.displayName ?? "", email: data.email ?? "", photoURL: data.photoURL ?? null };
             const signature = JSON.stringify(assignee);
@@ -127,7 +135,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           setUser({
             ...baseUser,
-            role: (data.role as UserRole | undefined) ?? "staff",
+            role: ["account", "designer", "motion", "editor"].includes(data.accessTeam)
+              ? "staff" : (data.role as UserRole | undefined) ?? "staff",
             accessStatus,
             accessTeam: data.accessTeam as AccessTeam | undefined
           });

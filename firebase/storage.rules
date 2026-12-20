@@ -2,8 +2,14 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() {
-      return request.auth != null &&
-        firestore.get(/databases/(default)/documents/users/$(uid())).data.get('accessStatus', 'approved') == 'approved';
+      let user = firestore.get(/databases/(default)/documents/users/$(uid())).data;
+      return ('accessStatus' in user && user.accessStatus == 'approved') ||
+        (request.auth.token.email == 'vietle@mightystone.vn' && user.role == 'admin' && !('accessStatus' in user));
+    }
+
+    function companyIdentity() {
+      return request.auth != null && request.auth.token.email_verified == true &&
+        request.auth.token.email.lower().matches('^[^@]+@mightystone[.]vn$');
     }
 
     function uid() {
@@ -11,7 +17,8 @@ service firebase.storage {
     }
 
     function role() {
-      return firestore.get(/databases/(default)/documents/users/$(uid())).data.role;
+      let user = firestore.get(/databases/(default)/documents/users/$(uid())).data;
+      return 'accessTeam' in user && user.accessTeam in ['account', 'designer', 'motion', 'editor'] ? 'staff' : user.role;
     }
 
     function hasRole(roles) {
@@ -19,13 +26,13 @@ service firebase.storage {
     }
 
     match /avatars/{userId}/{fileName} {
-      allow read: if signedIn();
-      allow write: if signedIn() && userId == uid();
+      allow read: if companyIdentity() && signedIn();
+      allow write: if companyIdentity() && signedIn() && userId == uid();
     }
 
     match /leaveAttachments/{userId}/{fileName} {
-      allow read: if signedIn() && (userId == uid() || hasRole(['admin', 'manager', 'hr']));
-      allow write: if signedIn() && (userId == uid() || hasRole(['admin', 'hr']));
+      allow read: if companyIdentity() && signedIn() && (userId == uid() || hasRole(['admin', 'manager', 'hr']));
+      allow write: if companyIdentity() && signedIn() && (userId == uid() || hasRole(['admin', 'hr']));
     }
 
     match /{allPaths=**} {

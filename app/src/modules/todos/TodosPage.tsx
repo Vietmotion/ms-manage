@@ -42,6 +42,17 @@ const statusLabels: Record<TaskStatus, string> = {
   canceled: "Cancel"
 };
 
+function readCollapsedKanbanColumns(storageKey: string): TaskStatus[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    return Array.isArray(stored)
+      ? (Object.keys(statusLabels) as TaskStatus[]).filter((status) => stored.includes(status))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 interface UserAvatarProfile {
   uid: string;
   displayName: string;
@@ -402,12 +413,29 @@ interface TodosPageProps {
 
 export function TodosPage({ scope = "all", board, boards, navigation }: TodosPageProps) {
   const [tasksExpanded, setTasksExpanded] = useState(true);
-  const [collapsedColumns, setCollapsedColumns] = useState<TaskStatus[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedTaskId = searchParams.get("task");
   const [listSort, setListSort] = useState<{ column: TaskSortColumn; direction: 1 | -1 } | null>(null);
   const t = useUiText();
   const { user } = useAuth();
+  const kanbanStorageKey = `mighty-stone:kanban:collapsed:${user?.uid ?? "guest"}`;
+  const [collapsedColumns, setCollapsedColumns] = useState(() => readCollapsedKanbanColumns(kanbanStorageKey));
+
+  useEffect(() => {
+    setCollapsedColumns(readCollapsedKanbanColumns(kanbanStorageKey));
+  }, [kanbanStorageKey]);
+
+  function toggleKanbanColumn(status: TaskStatus) {
+    const next = collapsedColumns.includes(status)
+      ? collapsedColumns.filter((column) => column !== status)
+      : [...collapsedColumns, status];
+    setCollapsedColumns(next);
+    try {
+      localStorage.setItem(kanbanStorageKey, JSON.stringify(next));
+    } catch {
+      // Keep the current view usable if the browser blocks local storage.
+    }
+  }
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const boardId = board?.id;
@@ -684,7 +712,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
     const unsubscribe = subscribeTasksForUser(
       user.uid,
-      user.role,
+      scope,
       (records) => {
         setTasks(records);
         setLoading(false);
@@ -697,7 +725,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     );
 
     return unsubscribe;
-  }, [user, boardId]);
+  }, [user, boardId, scope]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -1176,7 +1204,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
   }
 
   async function onReviewScore(revoke = false) {
-    if (!selectedTask || !isCeo(user) || isSavingDetails) return;
+    if (!selectedTask || !isCeo(user) || isSavingDetails || (selectedTask.personal && !revoke)) return;
     const score = selectedTask.score;
     if (!revoke && (score == null || !Number.isInteger(score) || score < 1 || score > 5)) {
       setError("Nhập điểm nguyên từ 1 đến 5 trước khi duyệt.");
@@ -1214,7 +1242,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       assigneeUid: assignees[0] ?? null, assigneeUids: assignees,
       status: task.status, priority: task.priority, dueStartDate: range.start, dueEndDate: range.end,
       dueStartTime: task.dueStartTime ?? null, dueEndTime: task.dueEndTime ?? null, dueDate: range.end,
-      ...(isCeo(user) && !task.scoreApproved ? { score: task.score ?? null } : {})
+      ...(isCeo(user) && !task.personal && !task.scoreApproved ? { score: task.score ?? null } : {})
     };
   }
 
@@ -1823,8 +1851,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
               >
                 <button type="button" className="kanban-column-header task-section-toggle"
                   aria-expanded={!collapsedColumns.includes(column.key)}
-                  onClick={() => setCollapsedColumns((previous) => previous.includes(column.key)
-                    ? previous.filter((key) => key !== column.key) : [...previous, column.key])}>
+                  onClick={() => toggleKanbanColumn(column.key)}>
                   <span aria-hidden="true">{collapsedColumns.includes(column.key) ? "▸" : "◂"}</span>
                   <strong>{column.label}</strong>
                   <span>{column.tasks.length}</span>
@@ -2231,7 +2258,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                     {jobsError && <p className="error-text">{jobsError}</p>}
                     <label className="task-title-field">Task <input value={selectedTask.title} required
                       onChange={(event) => setSelectedTask((prev) => prev ? { ...prev, title: event.target.value } : prev)} /></label>
-                    <div className="inline-actions task-score-controls">
+                    {!selectedTask.personal && <div className="inline-actions task-score-controls">
                       <label><UiText id="Points" />
                         <input type="number" min={1} max={5} step={1} value={selectedTask.score ?? ""}
                           readOnly={!isCeo(user)} disabled={isSavingDetails}
@@ -2250,7 +2277,10 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                         selectedTask.score !== tasks.find(({ id }) => id === selectedTask.id)?.score &&
                         <button type="button" className="ghost-btn" disabled={isSavingDetails}
                           onClick={() => void onReviewScore()}><UiText id="Update score" /></button>}
-                    </div>
+                    </div>}
+                    {selectedTask.personal && selectedTask.scoreApproved && isCeo(user) &&
+                      <button type="button" className="ghost-btn" disabled={isSavingDetails}
+                        onClick={() => void onReviewScore(true)}>Hủy điểm đã cộng</button>}
                   </div>
                   {selectedTask.proposedJobName && !selectedTask.jobId && <div className="inline-actions">
                     <span className="muted">Tên job đề xuất · {selectedTask.proposedJobName}</span>

@@ -1,8 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function companyIdentity() {
+      return request.auth != null && request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '').lower().matches('^[^@]+@mightystone[.]vn$');
+    }
+
     function signedIn() {
-      return request.auth != null && currentUser().data.get('accessStatus', 'approved') == 'approved';
+      return companyIdentity() &&
+        (currentUser().data.get('accessStatus', 'pending') == 'approved' ||
+          (request.auth.token.email == 'vietle@mightystone.vn' && currentUser().data.role == 'admin' &&
+            !('accessStatus' in currentUser().data)));
     }
 
     function uid() {
@@ -14,7 +22,8 @@ service cloud.firestore {
     }
 
     function role() {
-      return currentUser().data.role;
+      return currentUser().data.get('accessTeam', '') in ['account', 'designer', 'motion', 'editor']
+        ? 'staff' : currentUser().data.role;
     }
 
     function hasRole(roles) {
@@ -50,7 +59,7 @@ service cloud.firestore {
     }
 
     function isDirectManager(employeeId) {
-      return signedIn() &&
+      return hasRole(['admin', 'hr', 'manager']) &&
         get(/databases/$(database)/documents/employees/$(employeeId)).data.managerUid == uid();
     }
 
@@ -74,9 +83,30 @@ service cloud.firestore {
       return value is string && value.size() > 0 && value.size() <= 1000;
     }
 
+    function hasDeletionArchive(collectionName, recordId) {
+      let archive = getAfter(/databases/$(database)/documents/deletedRecords/$(collectionName)/records/$(recordId)).data;
+      return archive.deletedBy == uid() && archive.deletedAt == request.time && archive.data == resource.data;
+    }
+
+    match /deletedRecords/{collectionName}/records/{recordId} {
+      allow read: if isCeo() && collectionName != 'task_comments' &&
+        (collectionName != 'tasks' || resource.data.data.get('personal', false) == false);
+      allow create: if signedIn() &&
+        collectionName in ['projects', 'tasks', 'employees', 'employeeCompensation', 'leaveRequests',
+          'financeEntries', 'outsourceContracts', 'financeExpenses', 'announcements', 'jobs', 'task_comments'] &&
+        request.resource.data.keys().hasOnly(['data', 'deletedAt', 'deletedBy']) &&
+        request.resource.data.data is map &&
+        request.resource.data.deletedBy == uid() && request.resource.data.deletedAt == request.time &&
+        request.resource.data.data == get(/databases/$(database)/documents/$(collectionName)/$(recordId)).data &&
+        (collectionName == 'jobs'
+          ? !get(/databases/$(database)/documents/jobs/$(recordId)).data.get('deleted', false) &&
+            getAfter(/databases/$(database)/documents/jobs/$(recordId)).data.deleted == true
+          : !existsAfter(/databases/$(database)/documents/$(collectionName)/$(recordId)));
+    }
+
     match /users/{userId} {
-      allow read: if (request.auth != null && userId == uid()) || hasRole(['admin', 'hr', 'manager']);
-      allow create: if request.auth != null && userId == uid() &&
+      allow read: if (companyIdentity() && userId == uid()) || hasRole(['admin', 'hr', 'manager']);
+      allow create: if companyIdentity() && userId == uid() &&
         request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'accessStatus', 'isActive', 'team', 'createdAt', 'updatedAt']) &&
         request.resource.data.role == 'staff' && request.resource.data.accessStatus == 'pending' &&
         request.resource.data.isActive == false && request.resource.data.team == null &&
@@ -85,13 +115,16 @@ service cloud.firestore {
       allow update: if (isCeo() && userId != uid() &&
         resource.data.get('email', '') != 'vietle@mightystone.vn' &&
         resource.data.get('accessStatus', 'approved') != 'archived' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'accessStatus', 'accessTeam', 'isActive', 'updatedAt', 'employeeId']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'accessStatus', 'accessTeam', 'isActive', 'updatedAt', 'employeeId', 'archivedAt']) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['employeeId']) ||
           (request.resource.data.accessStatus == 'approved' &&
             resource.data.get('employeeId', request.resource.data.employeeId) == request.resource.data.employeeId &&
             request.resource.data.employeeId is string &&
             getAfter(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.userUid == userId)) &&
         request.resource.data.role == 'staff' &&
+        (request.resource.data.accessStatus == 'archived'
+          ? request.resource.data.archivedAt == request.time
+          : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['archivedAt'])) &&
         request.resource.data.updatedAt == request.time &&
         ((request.resource.data.accessStatus == 'approved' && request.resource.data.isActive == true &&
           request.resource.data.accessTeam in ['admin', 'account', 'designer', 'motion', 'editor']) ||
@@ -99,13 +132,14 @@ service cloud.firestore {
           request.resource.data.accessTeam == null))) ||
         (hasRole(['admin']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeId'])) ||
         (signedIn() && (userId == uid() || hasRole(['hr'])) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'employeeId', 'uid', 'email', 'accessStatus', 'accessTeam', 'isActive']));
-      allow delete: if isCeo() && userId != uid();
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'employeeId', 'uid', 'email', 'accessStatus', 'accessTeam', 'isActive', 'archivedAt']));
+      // Account removal uses the archived access status.
     }
 
     match /projects/{projectId} {
       allow read: if hasRole(['admin', 'manager', 'hr']) || isProjectMember();
-      allow create, update, delete: if hasRole(['admin', 'manager']);
+      allow create, update: if hasRole(['admin', 'manager']);
+      allow delete: if hasRole(['admin', 'manager']) && hasDeletionArchive('projects', projectId);
     }
 
     function validTaskJob() {
@@ -161,6 +195,8 @@ service cloud.firestore {
       return (!changes.hasAny(['score', 'scoreApproved']) &&
           (!previous || !changes.hasAny(['status', 'assigneeUid', 'assigneeUids']))) ||
         (isCeo() && next is bool && (score == null || validTaskScore(score)) &&
+          (!resource.data.get('personal', false) ||
+            (previous && !next && !changes.hasAny(['score']))) &&
           ((next && validTaskScore(score) && after.status == 'done' && resource.data.status != 'canceled' &&
             after.assigneeUid == resource.data.assigneeUid && validTaskAssignees(after) &&
             getAfter(award).data.points == score && getAfter(award).data.uid == after.assigneeUid) ||
@@ -173,6 +209,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['uid', 'displayName', 'points']) &&
         request.resource.data.uid is string && request.resource.data.displayName is string &&
         request.resource.data.displayName.size() <= 160 && validTaskScore(request.resource.data.points) &&
+        !getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.get('personal', false) &&
         getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.scoreApproved == true &&
         getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.status == 'done' &&
         getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.score == request.resource.data.points &&
@@ -192,12 +229,14 @@ service cloud.firestore {
     }
 
     match /tasks/{taskId} {
-      allow read: if hasRole(['admin', 'manager', 'hr']) || isTaskAssignee() || isOwner('reporterUid');
+      allow read: if signedIn() &&
+        (resource.data.personal == false || (resource.data.personal == true && resource.data.reporterUid == uid()));
       allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data) &&
         !request.resource.data.keys().hasAny(['score', 'scoreApproved']) && validTaskBoard(request.resource.data) &&
-        (!('personal' in request.resource.data) ||
-          (request.resource.data.personal == true && request.resource.data.assigneeUid == uid()));
-      allow update: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
+        request.resource.data.personal is bool &&
+        (!request.resource.data.personal || request.resource.data.assigneeUid == uid());
+      allow update: if (resource.data.get('personal', false) ? isOwner('reporterUid') :
+          (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid'))) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personal', 'boardId']) &&
         (!resource.data.get('personal', false) ||
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids', 'reporterUid'])) &&
@@ -206,8 +245,9 @@ service cloud.firestore {
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
           validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)) &&
         validTaskScoreUpdate(taskId);
-      allow delete: if (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')) &&
-        resource.data.get('scoreApproved', false) == false;
+      allow delete: if (resource.data.get('personal', false) ? isOwner('reporterUid') :
+          (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid'))) &&
+        resource.data.get('scoreApproved', false) == false && hasDeletionArchive('tasks', taskId);
     }
 
     function canManageEmployees() {
@@ -219,19 +259,19 @@ service cloud.firestore {
     }
 
     match /employees/{employeeId} {
-      allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']) || (signedIn() && resource.data.userUid == uid()) || (signedIn() && resource.data.managerUid == uid());
+      allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']) || (signedIn() && resource.data.userUid == uid()) || (hasRole(['admin', 'hr', 'manager']) && resource.data.managerUid == uid());
       allow create: if canManageEmployees() && request.resource.data.userUid == null &&
         validEmployeeJobTitle(request.resource.data.jobTitle);
       allow update: if (hasRole(['admin']) ||
         (canManageEmployees() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userUid']))) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobTitle']) ||
           validEmployeeJobTitle(request.resource.data.jobTitle));
-      allow delete: if canManageEmployees();
+      allow delete: if canManageEmployees() && hasDeletionArchive('employees', employeeId);
     }
 
     match /employeeCompensation/{employeeId} {
       allow read: if hasRole(['admin', 'hr']) || hasAccessTeam(['admin']);
-      allow delete: if canManageEmployees();
+      allow delete: if canManageEmployees() && hasDeletionArchive('employeeCompensation', employeeId);
       allow create, update: if canManageEmployees() &&
         request.resource.data.keys().hasOnly(['monthlySalaryVnd', 'salaryHistory', 'officialProfile', 'updatedAt']) &&
         (!('monthlySalaryVnd' in request.resource.data) ||
@@ -269,7 +309,7 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'approverUid', 'approvedAt', 'rejectionReason', 'updatedAt'
         ]);
-      allow delete: if hasRole(['admin', 'hr']);
+      allow delete: if hasRole(['admin', 'hr']) && hasDeletionArchive('leaveRequests', requestId);
     }
 
     function matchingWorkTotal(logId, data) {
@@ -286,7 +326,7 @@ service cloud.firestore {
 
     match /workLogs/{logId} {
       allow get: if isOwner('userUid') || (signedIn() && logId.split('_')[0] == uid());
-      allow list: if isOwner('userUid');
+      allow list: if isCeo() || isOwner('userUid');
       allow create, update: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
         (resource == null || isOwner('userUid')) && workDate(request.resource.data.date) &&
         logId == uid() + '_' + request.resource.data.date && request.resource.data.updatedAt == request.time &&
@@ -304,7 +344,7 @@ service cloud.firestore {
     match /workDayTotals/{logId} {
       allow get: if isOwner('userUid') || (signedIn() && logId.split('_')[0] == uid()) ||
         ((hasRole(['admin']) || hasAccessTeam(['admin'])) && resource.data.hasOvertime == true);
-      allow list: if isOwner('userUid') || ((hasRole(['admin']) || hasAccessTeam(['admin'])) && resource.data.hasOvertime == true);
+      allow list: if isCeo() || isOwner('userUid') || ((hasRole(['admin']) || hasAccessTeam(['admin'])) && resource.data.hasOvertime == true);
       allow create, update: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
         (resource == null || isOwner('userUid')) && workDate(request.resource.data.date) &&
         logId == uid() + '_' + request.resource.data.date && request.resource.data.updatedAt == request.time &&
@@ -417,7 +457,7 @@ service cloud.firestore {
     match /financeEntries/{entryId} {
       allow read: if canManageFinance() || hasAccessTeam(['admin']) ||
         (hasAccessTeam(['account']) && resource.data.kind == 'receipt');
-      allow delete: if canManageFinance();
+      allow delete: if canManageFinance() && hasDeletionArchive('financeEntries', entryId);
       allow create: if canManageFinance() && validFinanceEntry(request.resource.data) &&
         request.resource.data.revision == 1;
       allow update: if canManageFinance() && validFinanceEntry(request.resource.data) &&
@@ -485,13 +525,14 @@ service cloud.firestore {
 
     match /companyNameClaims/{catalog}/names/{nameId} {
       allow get: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && canCreateCompany();
+      allow list: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && isCeo();
       allow create: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && isCeo() &&
         request.resource.data.keys().hasOnly(['companyId']) && request.resource.data.companyId is string &&
         existsAfter(/databases/$(database)/documents/$(catalog)/$(request.resource.data.companyId));
     }
 
     match /clientCatalog/{companyId} {
-      allow read: if signedIn();
+      allow read: if canManageFinance() || hasAccessTeam(['account']);
       allow create: if canCreateCompany() && validCompanyRecord(request.resource.data) &&
         !exists(/databases/$(database)/documents/companyNameClaims/clientCatalog/names/$(companyId));
       allow update: if isCeo() && validCompanyRecord(request.resource.data);
@@ -506,7 +547,7 @@ service cloud.firestore {
 
     match /outsourceContracts/{contractId} {
       allow read: if canManageFinance() || hasAccessTeam(['admin', 'account']);
-      allow delete: if canManageFinance();
+      allow delete: if canManageFinance() && hasDeletionArchive('outsourceContracts', contractId);
       allow create: if canCreateCompany() && validOutsourceContract(request.resource.data) && request.resource.data.revision == 1;
       allow update: if canManageFinance() && validOutsourceContract(request.resource.data) &&
         request.resource.data.revision == resource.data.revision + 1;
@@ -523,7 +564,7 @@ service cloud.firestore {
 
     match /financeExpenses/{expenseId} {
       allow read: if canManageFinance();
-      allow delete: if canManageFinance();
+      allow delete: if canManageFinance() && hasDeletionArchive('financeExpenses', expenseId);
       allow create: if (canManageFinance() || hasAccessTeam(['account'])) && validFinanceExpense(request.resource.data) && request.resource.data.revision == 1;
       allow update: if canManageFinance() && validFinanceExpense(request.resource.data) &&
         request.resource.data.revision == resource.data.revision + 1;
@@ -532,6 +573,7 @@ service cloud.firestore {
     match /jobs/{jobId} {
       allow read: if signedIn();
       allow update: if canManageFinance() && !resource.data.get('deleted', false) &&
+        hasDeletionArchive('jobs', jobId) &&
         request.resource.data.deleted == true && request.resource.data.status == 'archived' &&
         request.resource.data.phase == 'canceled' && request.resource.data.updatedAt == request.time &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'status', 'phase', 'updatedAt']);
@@ -586,7 +628,8 @@ service cloud.firestore {
 
     match /announcements/{announcementId} {
       allow read: if signedIn();
-      allow create, update, delete: if hasRole(['admin', 'manager', 'hr']);
+      allow create, update: if hasRole(['admin', 'manager', 'hr']);
+      allow delete: if hasRole(['admin', 'manager', 'hr']) && hasDeletionArchive('announcements', announcementId);
     }
 
     function validTaskNotification(data) {
@@ -619,10 +662,17 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.recipientUid == uid();
     }
 
+    function canAccessTaskComments(taskId) {
+      let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+      return task.personal == false || (task.personal == true && task.reporterUid == uid());
+    }
+
     match /task_comments/{commentId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.authorUid == uid();
-      allow update, delete: if signedIn() && resource.data.authorUid == uid();
+      allow read: if signedIn() && canAccessTaskComments(resource.data.taskId);
+      allow create: if signedIn() && request.resource.data.authorUid == uid() && canAccessTaskComments(request.resource.data.taskId);
+      allow update: if signedIn() && resource.data.authorUid == uid() && canAccessTaskComments(resource.data.taskId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['taskId', 'authorUid']);
+      allow delete: if signedIn() && resource.data.authorUid == uid() && hasDeletionArchive('task_comments', commentId);
     }
 
     match /{document=**} {

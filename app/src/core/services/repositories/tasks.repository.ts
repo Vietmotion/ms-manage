@@ -1,15 +1,15 @@
+import { archiveAndDelete } from "./deleted-records.repository";
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   onSnapshot,
-  orderBy,
   query,
   runTransaction,
   serverTimestamp,
   updateDoc,
   where,
+  type Query,
   type Unsubscribe
 } from "firebase/firestore";
 import { db } from "../../../firebase/config";
@@ -89,81 +89,48 @@ function mapTaskDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskRecord {
 
 export function subscribeTasksForUser(
   uid: string,
-  role: "admin" | "manager" | "hr" | "staff",
+  scope: "all" | "mine",
   onData: (records: TaskRecord[]) => void,
   onError: (error: unknown) => void,
   boardId?: string
 ): Unsubscribe {
-  const tasksRef = collection(db, "tasks");
-  const boardFilter = boardId ? [where("boardId", "==", boardId)] : [];
-  const byLatestUpdate = (a: TaskRecord, b: TaskRecord) => b.updatedAt.localeCompare(a.updatedAt);
+  const tasks = collection(db, "tasks");
+  const companyFilters = boardId ? [where("boardId", "==", boardId)] : [];
+  const company = query(tasks, where("personal", "==", false),
+    ...(scope === "mine" ? [where("assigneeUid", "==", uid)] : companyFilters));
+  if (scope === "all") return subscribeTaskQueries([company], onData, onError);
+  const personal = query(tasks, where("personal", "==", true), where("reporterUid", "==", uid));
+  return subscribeTaskQueries([company, personal], onData, onError);
+}
 
-  if (role !== "staff") {
-    const tasksQuery = boardId ? query(tasksRef, ...boardFilter) : query(tasksRef, orderBy("updatedAt", "desc"));
-    return onSnapshot(
-      tasksQuery,
-      (snapshot) => {
-        const records = snapshot.docs.map(mapTaskDoc);
-        onData(boardId ? records.sort(byLatestUpdate) : records);
-      },
-      onError
-    );
-  }
-
-  // Staff can read tasks they reported or are assigned. Merge by ID.
-  const byReporter = new Map<string, TaskRecord>();
-  const byAssignee = new Map<string, TaskRecord>();
-
-  function merge() {
-    const combined = new Map<string, TaskRecord>([...byReporter, ...byAssignee]);
-    const sorted = Array.from(combined.values()).sort(byLatestUpdate);
-    onData(sorted);
-  }
-
-  const reporterQuery = query(tasksRef, where("reporterUid", "==", uid), ...boardFilter);
-  const assigneeQuery = query(tasksRef, where("assigneeUid", "==", uid), ...boardFilter);
-
-  const unsubReporter = onSnapshot(
-    reporterQuery,
-    (snapshot) => {
-      snapshot.docs.forEach((d) => byReporter.set(d.id, mapTaskDoc(d)));
-      snapshot.docChanges().forEach((change) => {
-        if (change.type === "removed") byReporter.delete(change.doc.id);
-      });
-      merge();
-    },
-    onError
-  );
-
-  const unsubAssignee = onSnapshot(
-    assigneeQuery,
-    (snapshot) => {
-      snapshot.docs.forEach((d) => byAssignee.set(d.id, mapTaskDoc(d)));
-      snapshot.docChanges().forEach((change) => {
-        if (change.type === "removed") byAssignee.delete(change.doc.id);
-      });
-      merge();
-    },
-    onError
-  );
-
-  return () => {
-    unsubReporter();
-    unsubAssignee();
-  };
+function subscribeTaskQueries(
+  sources: Query[],
+  onData: (records: TaskRecord[]) => void,
+  onError: (error: unknown) => void
+): Unsubscribe {
+  const results = sources.map((): TaskRecord[] => []);
+  const stop = sources.map((source, index) => onSnapshot(source, (snapshot) => {
+    results[index] = snapshot.docs.map(mapTaskDoc);
+    onData(results.flat().sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
+  }, onError));
+  return () => stop.forEach((unsubscribe) => unsubscribe());
 }
 
 export function subscribeTasksDueOn(
   uid: string, date: string, onData: (records: TaskRecord[]) => void, onError: (error: unknown) => void
 ): Unsubscribe {
-  return onSnapshot(query(collection(db, "tasks"), where("assigneeUid", "==", uid), where("dueDate", "==", date)),
-    (snapshot) => onData(snapshot.docs.map(mapTaskDoc)), onError);
+  const tasks = collection(db, "tasks");
+  const due = where("dueDate", "==", date);
+  return subscribeTaskQueries([
+    query(tasks, due, where("personal", "==", false), where("assigneeUid", "==", uid)),
+    query(tasks, due, where("personal", "==", true), where("reporterUid", "==", uid))
+  ], onData, onError);
 }
 
 export async function createTask(input: CreateTaskInput): Promise<string> {
   const tasksRef = collection(db, "tasks");
   const created = await addDoc(tasksRef, {
-    ...(input.personal ? { personal: true } : {}),
+    personal: input.personal === true,
     ...(input.proposedJobName ? { proposedJobName: input.proposedJobName } : {}),
     ...(input.boardId ? { boardId: input.boardId } : {}),
     title: input.title,
@@ -212,7 +179,7 @@ export async function updateTaskSchedule(id: string, input: UpdateTaskScheduleIn
 }
 
 export async function deleteTask(id: string): Promise<void> {
-  await deleteDoc(doc(db, "tasks", id));
+  await archiveAndDelete(doc(db, "tasks", id));
 }
 
 
@@ -236,6 +203,7 @@ export async function reviewTaskScore(task: TaskRecord, score: number | null): P
     }
 
     const uid = data.assigneeUid;
+    if (data.personal === true) throw new Error("Task cá nhân không được tính điểm.");
     if (data.status === "canceled" || typeof uid !== "string" || !uid ||
         (Array.isArray(data.assigneeUids) && data.assigneeUids.length > 1)) {
       throw new Error("Task cần có đúng một người phụ trách và chưa bị hủy.");

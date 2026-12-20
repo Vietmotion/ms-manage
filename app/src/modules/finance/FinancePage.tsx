@@ -5,7 +5,8 @@ import { MoneyInput, parseWholeVnd } from "../../core/components/MoneyInput";
 import { useAuth } from "../../core/hooks/useAuth";
 import { deleteFinance, saveFinance, subscribeFinance, subscribeFinanceProjects, type FinanceEntry, type FinanceProject } from "../../core/services/repositories/finance.repository";
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
-import { canReadFinance, canReadFullFinance, canManageFinance } from "../../core/types/auth";
+import { canReadFinance, canReadFullFinance, canManageFinance, isCeo } from "../../core/types/auth";
+import { WorkspaceExportButton } from "../../core/components/WorkspaceExportButton";
 import { subscribeOutsourcing } from "../../core/services/repositories/outsourcing.repository";
 import { employmentDate } from "../../core/utils/employee-pay";
 import { FinanceProjects } from "./FinanceProjects";
@@ -21,6 +22,7 @@ export function FinanceWorkspace() {
       <NavLink to="/finance/outsourcing" className={tabClass}>Outsourcing</NavLink>
       <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>
       {user?.accessTeam === "account" && <NavLink to="/finance/clients" className={tabClass}><UiText id="Client catalog" /></NavLink>}
+      {isCeo(user) && <WorkspaceExportButton workspace="finance" />}
     </nav>
     <Outlet />
   </div>;

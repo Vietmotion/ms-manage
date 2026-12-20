@@ -1,3 +1,4 @@
+import { archiveRecord } from "./deleted-records.repository";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../../../firebase/config";
 
@@ -57,9 +58,11 @@ export async function saveOutsource(fields: OutsourceFields, current?: Outsource
 export async function deleteOutsource(contract: OutsourceContract) {
   const ref = doc(db, "outsourceContracts", contract.id);
   await runTransaction(db, async (transaction) => {
-    if ((await transaction.get(ref)).data()?.revision !== contract.revision) {
+    const snapshot = await transaction.get(ref);
+    if (snapshot.data()?.revision !== contract.revision) {
       throw new Error("Hợp đồng đã thay đổi. Mở lại trước khi xóa.");
     }
+    archiveRecord(transaction, snapshot);
     transaction.delete(ref);
   });
 }

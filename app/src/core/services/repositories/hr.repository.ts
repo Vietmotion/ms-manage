@@ -1,3 +1,4 @@
+import { archiveRecord } from "./deleted-records.repository";
 import {
   addDoc,
   collection,
@@ -10,7 +11,6 @@ import {
   runTransaction,
   updateDoc,
   where,
-  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe
@@ -242,10 +242,15 @@ export async function updateEmployeeStatus(
 }
 
 export async function deleteEmployee(id: string): Promise<void> {
-  const batch = writeBatch(db);
-  batch.delete(doc(db, "employeeCompensation", id));
-  batch.delete(doc(db, "employees", id));
-  await batch.commit();
+  await runTransaction(db, async (transaction) => {
+    const employee = await transaction.get(doc(db, "employees", id));
+    const compensation = await transaction.get(doc(db, "employeeCompensation", id));
+    for (const snapshot of [employee, compensation]) {
+      if (!snapshot.exists()) continue;
+      archiveRecord(transaction, snapshot);
+      transaction.delete(snapshot.ref);
+    }
+  });
 }
 
 export async function updateLeaveRequestStatus(

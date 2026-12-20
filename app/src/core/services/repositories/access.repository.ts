@@ -45,7 +45,8 @@ export async function decideAccess(profile: AccessProfile, decision: AccessTeam 
     }
     transaction.update(ref, {
       role: "staff", accessStatus: decision === "archive" ? "archived" : team ? "approved" : "rejected", accessTeam: team,
-      isActive: team !== null, updatedAt: serverTimestamp(), ...(team && employeeId ? { employeeId } : {})
+      isActive: team !== null, updatedAt: serverTimestamp(),
+      ...(decision === "archive" ? { archivedAt: serverTimestamp() } : {}), ...(team && employeeId ? { employeeId } : {})
     });
     if (!team) transaction.delete(doc(db, "taskAssigneeProfiles", profile.uid));
   });
