@@ -23,6 +23,7 @@ import {
 } from "../../core/services/repositories/task-comments.repository";
 import { jobDisplayId, saveJob, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
+import { TaskCommentBody } from "./TaskCommentBody";
 import { addJobToTaskBoard, type TaskBoard } from "../../core/services/repositories/task-boards.repository";
 import { exactName, suggestNames } from "../jobs/NameSuggestions";
 
@@ -801,7 +802,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     if (commentListRef.current) {
       commentListRef.current.scrollTop = 0;
     }
-  }, [comments]);
+  }, [comments[0]?.id]);
 
   const onSubmitComment = useCallback(async () => {
     if (!user || !selectedTask || !commentBody.trim()) {
@@ -2509,7 +2510,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                               })}
                             </span>
                           </div>
-                          <p className="comment-item-body">{comment.body}</p>
+                          <TaskCommentBody comment={comment} canEdit={comment.authorUid === user?.uid} />
                         </div>
                       );
                     })}

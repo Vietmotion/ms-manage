@@ -2117,6 +2117,17 @@ a {
   word-break: break-word;
 }
 
+.comment-item-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.comment-item-actions button {
+  padding: 4px 8px;
+}
+
 .comment-input-area {
   display: flex;
   flex-direction: column;

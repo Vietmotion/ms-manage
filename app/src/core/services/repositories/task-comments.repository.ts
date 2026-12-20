@@ -1,8 +1,10 @@
 import {
   addDoc,
   collection,
+  doc,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   where,
   type Unsubscribe
@@ -10,6 +12,7 @@ import {
 import { db } from "../../../firebase/config";
 import type { TaskCommentRecord } from "../../types/domain";
 import { mapDoc, serverIsoFallback } from "../../utils/firestore-map";
+import { archiveAndDelete } from "./deleted-records.repository";
 
 function mapCommentDoc(docSnap: Parameters<typeof mapDoc>[0]): TaskCommentRecord {
   return mapDoc<TaskCommentRecord>(docSnap, (id, data, toIsoDate) => ({
@@ -55,4 +58,19 @@ export async function addTaskComment(
   });
 
   return created.id;
+}
+
+export async function updateTaskComment(comment: TaskCommentRecord, body: string): Promise<void> {
+  const ref = doc(db, "task_comments", comment.id);
+  await runTransaction(db, async (transaction) => {
+    const stored = await transaction.get(ref);
+    if (stored.data()?.body !== comment.body) {
+      throw new Error("Comment changed.");
+    }
+    transaction.update(ref, { body });
+  });
+}
+
+export function deleteTaskComment(id: string) {
+  return archiveAndDelete(doc(db, "task_comments", id));
 }

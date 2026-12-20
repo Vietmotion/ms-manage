@@ -671,8 +671,10 @@ service cloud.firestore {
       allow read: if signedIn() && canAccessTaskComments(resource.data.taskId);
       allow create: if signedIn() && request.resource.data.authorUid == uid() && canAccessTaskComments(request.resource.data.taskId);
       allow update: if signedIn() && resource.data.authorUid == uid() && canAccessTaskComments(resource.data.taskId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['taskId', 'authorUid']);
-      allow delete: if signedIn() && resource.data.authorUid == uid() && hasDeletionArchive('task_comments', commentId);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body']) &&
+        request.resource.data.body is string && request.resource.data.body.trim().size() > 0;
+      allow delete: if signedIn() && resource.data.authorUid == uid() && canAccessTaskComments(resource.data.taskId) &&
+        hasDeletionArchive('task_comments', commentId);
     }
 
     match /{document=**} {
