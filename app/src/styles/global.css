@@ -2175,7 +2175,16 @@ a {
   font-size: 0.9rem;
   color: var(--text-primary);
   white-space: pre-wrap;
+  tab-size: 2;
   word-break: break-word;
+}
+
+.comment-format-tools {
+  padding-bottom: 6px;
+}
+
+.comment-format-tools > button {
+  padding: 4px 8px;
 }
 
 .comment-item-actions {

@@ -58,7 +58,7 @@ export function OvertimePage() {
     setError("");
     setNotice("");
     try {
-      await reviewOvertime(request.id, user.uid, decision, String(data.get("note") ?? ""));
+      await reviewOvertime(request, user.uid, decision, String(data.get("note") ?? ""));
       setNotice(`Đã cập nhật yêu cầu OT · ${overtimeStatuses[decision]}.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Không thể cập nhật yêu cầu.");
@@ -128,7 +128,7 @@ export function OvertimePage() {
             {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
               <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
               <div className="inline-actions">
-                <button name="decision" value="approved" className="primary-btn" disabled={submitting}><UiText id="Overtime reviews" /></button>
+                <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt!</button>
                 <button name="decision" value="clarification" className="ghost-btn" disabled={submitting}>Yêu cầu giải trình</button>
                 <button name="decision" value="rejected" className="ghost-btn" disabled={submitting}>Từ chối</button>
               </div>

@@ -44,7 +44,7 @@ export function OvertimeMonthlyReport({ month, requests, totals, profiles, compe
 
   return <>
     <p className="muted">Lương giờ = lương tháng net ÷ {workdays} ngày làm việc ÷ 8 giờ. Ngày làm việc tính từ thứ Hai đến thứ Sáu, trừ ngày lễ trong lịch OT. Nếu thiếu lương tháng, dùng lương giờ đã lưu trong hồ sơ.</p>
-    <p className="muted">Tiền tạm tính = giờ OT còn lại sau khi bù đủ 8 giờ làm × lương giờ × hệ số ngày. Ngày thường 100%, thứ Bảy và Chủ nhật 150%, ngày lễ trong lịch OT 300%.</p>
+    <p className="muted">Tiền tạm tính = giờ OT tính tiền × lương giờ × hệ số ngày. Ngày thường 100% và trừ phần thiếu so với 8 giờ làm. Thứ Bảy và Chủ nhật 150% và tính toàn bộ giờ OT. Ngày lễ trong lịch OT áp dụng hệ số 300%.</p>
     <div className="hr-scroll">
       <table className="hr-table" aria-labelledby="ot-final-title">
         <thead><tr>

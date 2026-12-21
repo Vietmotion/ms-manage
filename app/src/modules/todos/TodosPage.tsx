@@ -24,6 +24,7 @@ import {
 import { jobDisplayId, saveJob, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
 import { createNotification } from "../../core/services/repositories/notifications.repository";
 import { TaskCommentBody } from "./TaskCommentBody";
+import { TaskCommentInput } from "./TaskCommentInput";
 import { addJobToTaskBoard, type TaskBoard } from "../../core/services/repositories/task-boards.repository";
 import { exactName, suggestNames } from "../jobs/NameSuggestions";
 
@@ -828,7 +829,7 @@ export function TodosPage({ scope = "all", board, boards, navigation, boardSetti
       return;
     }
 
-    const trimmedBody = commentBody.trim();
+    const trimmedBody = commentBody.trimEnd();
     setIsSubmittingComment(true);
     setCommentError(null);
     try {
@@ -2602,10 +2603,9 @@ export function TodosPage({ scope = "all", board, boards, navigation, boardSetti
                   </div>
                   <div className="comment-input-area">
                     {commentError && <p className="error-text" style={{ margin: 0 }}>{commentError}</p>}
-                    <textarea
-                      className="comment-textarea"
+                    <TaskCommentInput
                       value={commentBody}
-                      onChange={(e) => setCommentBody(e.target.value)}
+                      onChange={setCommentBody}
                       placeholder={t("Write a comment...")}
                       rows={3}
                       onKeyDown={(e) => {

@@ -655,6 +655,24 @@ service cloud.firestore {
         get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'active';
     }
 
+    function validOvertimeJob(data) {
+      return ('jobId' in data && !('jobName' in data) && isActiveJob(data.jobId)) ||
+        (!('jobId' in data) && 'jobName' in data && data.jobName is string &&
+          data.jobName.size() <= 120 && data.jobName.trim().size() > 0);
+    }
+
+    function ownerEditedOvertime() {
+      let after = request.resource.data;
+      let changes = after.diff(resource.data).affectedKeys();
+      return isOwner('userUid') && ownsEmployee(resource.data.employeeId) &&
+        after.status == 'pending' && after.reviewNote == '' && after.response == '' && after.reviewedBy == null &&
+        changes.hasOnly(['jobId', 'jobName', 'startMinute', 'endMinute', 'minutes', 'reason',
+          'status', 'reviewNote', 'response', 'reviewedBy', 'updatedAt']) &&
+        changes.hasAny(['jobId', 'jobName', 'startMinute', 'endMinute', 'minutes', 'reason']) &&
+        (!changes.hasAny(['jobId', 'jobName']) || validOvertimeJob(after)) &&
+        validMinutes(after, 0) && workText(after.reason);
+    }
+
     match /overtimeRequests/{requestId} {
       allow read: if hasRole(['admin']) || hasAccessTeam(['admin']) || isOwner('userUid');
       allow create: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
@@ -665,11 +683,7 @@ service cloud.firestore {
         request.resource.data.response == '' && request.resource.data.reviewedBy == null &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
         workDate(request.resource.data.date) && workText(request.resource.data.reason) &&
-        validMinutes(request.resource.data, 0) &&
-        (('jobId' in request.resource.data && !('jobName' in request.resource.data) && isActiveJob(request.resource.data.jobId)) ||
-          (!('jobId' in request.resource.data) && 'jobName' in request.resource.data &&
-            request.resource.data.jobName is string && request.resource.data.jobName.size() <= 120 &&
-            request.resource.data.jobName.trim().size() > 0)) &&
+        validMinutes(request.resource.data, 0) && validOvertimeJob(request.resource.data) &&
         hasWorkTotalForOvertime(requestId, request.resource.data);
       allow update: if request.resource.data.updatedAt == request.time && (
         (hasRole(['admin']) && resource.data.status == 'pending' &&
@@ -680,7 +694,8 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewNote', 'reviewedBy', 'updatedAt'])) ||
         (isOwner('userUid') && ownsEmployee(resource.data.employeeId) && resource.data.status == 'clarification' &&
           request.resource.data.status == 'pending' && workText(request.resource.data.response) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'response', 'updatedAt']))
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'response', 'updatedAt'])) ||
+        ownerEditedOvertime()
       );
     }
 

@@ -140,6 +140,8 @@ const messages = {
   "Delete": "Xóa",
   "Edit": "Sửa",
   "Edit comment": "Sửa bình luận",
+  "Bullet list": "Danh sách dấu đầu dòng",
+  "Indent": "Thụt đầu dòng",
   "Delete this comment?": "Xóa bình luận này?",
   "Could not update this comment. Try again.": "Không cập nhật được bình luận. Hãy thử lại.",
   "low": "Thấp",

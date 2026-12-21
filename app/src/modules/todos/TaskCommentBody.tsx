@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { deleteTaskComment, updateTaskComment } from "../../core/services/repositories/task-comments.repository";
 import type { TaskCommentRecord } from "../../core/types/domain";
+import { TaskCommentInput } from "./TaskCommentInput";
 
 export function TaskCommentBody({ comment, canEdit }: { comment: TaskCommentRecord; canEdit: boolean }) {
   const t = useUiText();
@@ -15,7 +16,7 @@ export function TaskCommentBody({ comment, canEdit }: { comment: TaskCommentReco
     setBusy(true);
     setError(false);
     try {
-      const body = draft.body.trim();
+      const body = draft.body.trimEnd();
       if (body !== draft.original.body) await updateTaskComment(draft.original, body);
       setDraft(null);
     } catch {
@@ -41,9 +42,9 @@ export function TaskCommentBody({ comment, canEdit }: { comment: TaskCommentReco
   return <>
     {canEdit && draft ? (
       <form onSubmit={(event) => void save(event)}>
-        <textarea className="comment-textarea" autoFocus aria-label={t("Edit comment")}
+        <TaskCommentInput autoFocus aria-label={t("Edit comment")}
           value={draft.body} disabled={busy}
-          onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
+          onChange={(body) => setDraft({ ...draft, body })} />
         <div className="comment-item-actions">
           <button type="button" className="ghost-btn" disabled={busy}
             onClick={() => { setDraft(null); setError(false); }}><UiText id="Cancel" /></button>

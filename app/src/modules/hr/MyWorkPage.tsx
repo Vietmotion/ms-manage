@@ -6,10 +6,10 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord, LeaveType } from "../../core/types/domain";
 import { employmentDate, employeePay, employmentStatusLabels } from "../../core/utils/employee-pay";
-import { annualLeaveAllowance, annualLeaveSummary, durationLabel, leaveStatuses, leaveTypes, overtimeAdjustments, overtimeStatuses, requiredWorkMinutes, type DailyWorkTotal } from "../../core/utils/employee-work";
+import { annualLeaveAllowance, annualLeaveSummary, durationLabel, isOvertimeWeekend, leaveStatuses, leaveTypes, overtimeAdjustments, overtimePercentage, overtimeStatuses, requiredWorkMinutes, type DailyWorkTotal } from "../../core/utils/employee-work";
 import { createLeaveRequest, subscribeMyEmployee, subscribeMyLeaveRequests } from "../../core/services/repositories/hr.repository";
 import {
-  respondToOvertime, saveWorkLog, submitOvertime, subscribeDailyWorkTotals, subscribeOvertime, subscribeWorkLogs,
+  editOvertime, respondToOvertime, saveWorkLog, submitOvertime, subscribeDailyWorkTotals, subscribeOvertime, subscribeWorkLogs,
   type OvertimeRequest, type WorkLog
 } from "../../core/services/repositories/employee-work.repository";
 
@@ -42,6 +42,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
   const [date, setDate] = useState(today);
   const [year, setYear] = useState(today.slice(0, 4));
   const [loadOvertime, setLoadOvertime] = useState(false);
+  const [editingOvertime, setEditingOvertime] = useState<OvertimeRequest | null>(null);
   const [loadLeave, setLoadLeave] = useState(false);
 
   useEffect(() => {
@@ -79,6 +80,10 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
   const ownOvertime = requests.filter((request) => request.employeeId === employee?.id);
   const adjustments = overtimeAdjustments(ownOvertime, totals);
   const missing = Math.max(0, requiredWorkMinutes - (currentLog?.minutes ?? 0));
+  const overtimeDate = editingOvertime?.date ?? date;
+  const weekendOvertime = isOvertimeWeekend(overtimeDate);
+  const originalJob = editingOvertime?.jobId ? jobById.get(editingOvertime.jobId) : undefined;
+  const originalJobLabel = originalJob ? overtimeJobLabel(originalJob) : editingOvertime?.jobId ?? editingOvertime?.jobName ?? "";
   const employeeLeaves = leaves?.filter((leave) => leave.employeeId === employee?.id) ?? [];
   const balance = leaves ? annualLeaveSummary(employeeLeaves, year) : null;
   const years = new Set([String(Number(today.slice(0, 4)) + 1), today.slice(0, 4), String(Number(today.slice(0, 4)) - 1)]);
@@ -214,48 +219,66 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
             </form>
           </section>
         <dialog {...{ closedby: "any" }} ref={overtimeDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
-          aria-labelledby="dashboard-overtime-title" onCancel={(event) => { if (activeForm) event.preventDefault(); }}>
+          aria-labelledby="dashboard-overtime-title" onClose={() => setEditingOvertime(null)}
+          onCancel={(event) => { if (activeForm) event.preventDefault(); }}>
           <header className="modal-topbar">
-            <h3 id="dashboard-overtime-title"><UiText id="Submit overtime" /></h3>
+            <h3 id="dashboard-overtime-title">{editingOvertime ? "Sửa yêu cầu OT" : <UiText id="Submit overtime" />}</h3>
             <button type="button" className="modal-close-btn" aria-label="Đóng bảng gửi OT"
               disabled={!!activeForm} onClick={() => overtimeDialog.current?.close()}>×</button>
           </header>
           <section className="stack-gap">
             {notice && <p className="dashboard-feedback" role="status">{notice}</p>}
-            <p>Ngày tăng ca: <strong>{date || "Chưa chọn ngày làm việc"}</strong></p>
-            {date && missing > 0 && <p className="ms-work-warning" role="status">
+            <p>Ngày tăng ca: <strong>{overtimeDate || "Chưa chọn ngày làm việc"}</strong></p>
+            {weekendOvertime && <p className="muted">OT cuối tuần · Hệ số {overtimePercentage(overtimeDate)}% · Không trừ 8 giờ làm.</p>}
+            {editingOvertime?.status === "approved" && <p className="muted">Phiếu đã duyệt sẽ được gửi lại để duyệt sau khi sửa.</p>}
+            {!editingOvertime && !weekendOvertime && date && missing > 0 && <p className="ms-work-warning" role="status">
               Thiếu {durationLabel(missing)} giờ làm. Phần thiếu được trừ vào OT.
             </p>}
-            <form className="form-grid" onSubmit={(event) => void submit(event, "ot",
-              (worked) => Number(worked) < requiredWorkMinutes
-                ? `Đã ghi nhận OT. Giờ làm việc chưa đủ 8 tiếng. Thiếu ${durationLabel(requiredWorkMinutes - Number(worked))}.`
+            <form key={editingOvertime?.id ?? "new"} className="form-grid" onSubmit={(event) => void submit(event, "ot",
+              (result) => editingOvertime
+                ? (result ? "Đã cập nhật phiếu và gửi lại để duyệt." : "Phiếu chưa có thay đổi.")
+                : !weekendOvertime && Number(result) < requiredWorkMinutes
+                ? `Đã ghi nhận OT. Giờ làm việc chưa đủ 8 tiếng. Thiếu ${durationLabel(requiredWorkMinutes - Number(result))}.`
                 : "Đã gửi OT đến Admin và CEO.",
               (data) => {
-                if (!date || date > today) throw new Error("Chọn ngày làm hợp lệ.");
+                if (!overtimeDate || overtimeDate > today) throw new Error("Chọn ngày làm hợp lệ.");
                 const enteredJob = String(data.get("job") ?? "").trim();
                 const name = exactName(enteredJob);
                 const matches = availableJobs.filter((job) =>
                   [overtimeJobLabel(job), job.name, jobDisplayId(job)].some((entry) => exactName(entry) === name));
-                if (matches.length > 1) throw new Error("Có nhiều job trùng tên. Hãy chọn gợi ý có đúng mã job.");
-                const job = matches[0] ? { jobId: matches[0].id } : { jobName: enteredJob };
-                return submitOvertime(owner, job, date,
-                  String(data.get("start")), String(data.get("end")), String(data.get("reason") ?? ""));
-              })}>
+                const sameJob = editingOvertime?.jobId && enteredJob === originalJobLabel;
+                if (!sameJob && matches.length > 1) throw new Error("Có nhiều job trùng tên. Hãy chọn gợi ý có đúng mã job.");
+                const jobId = sameJob ? editingOvertime.jobId : matches[0]?.id;
+                const job = jobId ? { jobId } : { jobName: enteredJob };
+                const start = String(data.get("start"));
+                const end = String(data.get("end"));
+                const reason = String(data.get("reason") ?? "");
+                if (!editingOvertime) return submitOvertime(owner, job, overtimeDate, start, end, reason);
+                return editOvertime(editingOvertime, job, start, end, reason).then((changed) => {
+                  if (changed) setEditingOvertime(null);
+                  return changed;
+                });
+              }, !editingOvertime)}>
               <label>Tên job <input name="job" list={overtimeJobListId} placeholder="Gõ tên hoặc mã job"
-                autoComplete="off" required /></label>
+                defaultValue={originalJobLabel} autoComplete="off" required /></label>
               <datalist id={overtimeJobListId}>
                 {availableJobs.map((job) => <option key={job.id} value={overtimeJobLabel(job)} />)}
               </datalist>
               {formError("jobs")}
-              <div className="ms-work-two"><label>Giờ bắt đầu <input type="time" name="start" required /></label>
-                <label>Giờ kết thúc <input type="time" name="end" required /></label></div>
-              <label>Lý do và công việc đã làm <textarea name="reason" rows={3} maxLength={1000} required /></label>
+              <div className="ms-work-two"><label>Giờ bắt đầu <input type="time" name="start" defaultValue={editingOvertime?.startTime} required /></label>
+                <label>Giờ kết thúc <input type="time" name="end" defaultValue={editingOvertime?.endTime} required /></label></div>
+              <label>Lý do và công việc đã làm <textarea name="reason" rows={3} maxLength={1000} defaultValue={editingOvertime?.reason} required /></label>
               {formError("ot")}
               <div className="hr-create-actions">
-                <button type="button" className="ghost-btn" disabled={!!activeForm} onClick={() => overtimeDialog.current?.close()}>
+                <button type="button" className="ghost-btn" disabled={!!activeForm} onClick={() => {
+                  if (editingOvertime) {
+                    setEditingOvertime(null);
+                    setErrors((current) => ({ ...current, ot: "" }));
+                  } else overtimeDialog.current?.close();
+                }}>
                   <UiText id="Cancel" />
                 </button>
-                <button className="primary-btn" disabled={!!activeForm || !date}>Gửi yêu cầu OT</button>
+                <button className="primary-btn" disabled={!!activeForm || !overtimeDate}>{editingOvertime ? "Lưu và gửi lại" : "Gửi yêu cầu OT"}</button>
               </div>
             </form>
           </section>
@@ -277,6 +300,11 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
               <p>{request.startTime} → {request.endTime} · {request.reason}</p>
               {request.reviewNote && <p><strong>Phản hồi của Admin</strong> · {request.reviewNote}</p>}
               {request.response && <p className="muted">Giải trình gần nhất · {request.response}</p>}
+              <button type="button" className="ghost-btn" disabled={!!activeForm} onClick={() => {
+                setEditingOvertime(request);
+                setNotice("");
+                setErrors((current) => ({ ...current, ot: "" }));
+              }}><UiText id="Edit" /></button>
               {request.status === "clarification" && <form className="form-grid" onSubmit={(event) =>
                 void submit(event, request.id, "Đã gửi lại để duyệt.", (data) => respondToOvertime(request.id, String(data.get("response") ?? "")))}>
                 <label>Nội dung giải trình <textarea name="response" maxLength={1000} required /></label>

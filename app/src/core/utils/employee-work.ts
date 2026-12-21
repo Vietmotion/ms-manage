@@ -70,8 +70,12 @@ const lunarHolidays = new Set([
 
 export function overtimePercentage(date: string) {
   if (fixedHolidays.has(date.slice(5)) || lunarHolidays.has(date)) return 300;
+  return isOvertimeWeekend(date) ? 150 : 100;
+}
+
+export function isOvertimeWeekend(date: string) {
   const weekday = new Date(date + "T00:00:00Z").getUTCDay();
-  return weekday === 0 || weekday === 6 ? 150 : 100;
+  return weekday === 0 || weekday === 6;
 }
 
 export function standardWorkdays(month: string) {
@@ -109,7 +113,12 @@ export function overtimeAdjustments(requests: OvertimeEntry[], totals: DailyWork
     const day = key(request);
     const deficit = remaining.get(day);
     const worked = reported.get(day);
-    if (worked === undefined || deficit === undefined || request.status === "rejected") continue;
+    if (request.status === "rejected") continue;
+    if (isOvertimeWeekend(request.date)) {
+      adjustments.set(request.id, { deducted: 0, eligible: request.minutes, worked: worked ?? 0 });
+      continue;
+    }
+    if (worked === undefined || deficit === undefined) continue;
     const deducted = Math.min(request.minutes, deficit);
     adjustments.set(request.id, { deducted, eligible: request.minutes - deducted, worked });
     remaining.set(day, deficit - deducted);

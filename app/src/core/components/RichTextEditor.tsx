@@ -3,7 +3,8 @@ import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
-import { useEffect } from "react";
+import { liftListItem, sinkListItem } from "@tiptap/pm/schema-list";
+import { useEffect, useRef } from "react";
 
 interface RichTextEditorProps {
   value: string;
@@ -43,6 +44,7 @@ function ToolbarButton({ onClick, active, disabled, title, children }: ToolbarBu
 }
 
 export function RichTextEditor({ value, onChange, placeholder }: RichTextEditorProps) {
+  const letTabLeave = useRef(false);
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -51,6 +53,32 @@ export function RichTextEditor({ value, onChange, placeholder }: RichTextEditorP
       Placeholder.configure({ placeholder: placeholder ?? "Write something..." }),
     ],
     content: editorContent(value),
+    editorProps: {
+      handleKeyDown(view, event) {
+        if (event.key === "Escape") { letTabLeave.current = true; return false; }
+        const leave = letTabLeave.current;
+        letTabLeave.current = false;
+        if (event.key !== "Tab" || leave || event.altKey || event.ctrlKey || event.metaKey) return false;
+        const { state, dispatch } = view;
+        const { $from, from, to } = state.selection;
+        const listItem = state.schema.nodes.listItem;
+        for (let depth = $from.depth; depth > 0; depth--) {
+          if ($from.node(depth).type === listItem) {
+            const command = event.shiftKey ? liftListItem : sinkListItem;
+            command(listItem)(state, dispatch);
+            return true;
+          }
+        }
+        if (!event.shiftKey) {
+          dispatch(state.tr.insertText("\u00a0".repeat(4), from, to));
+        } else if (from === to) {
+          const before = $from.parent.textBetween(0, $from.parentOffset);
+          const spaces = before.match(/\u00a0{1,4}$/)?.[0].length ?? 0;
+          if (spaces) dispatch(state.tr.delete(from - spaces, from));
+        }
+        return true;
+      }
+    },
     onUpdate({ editor: e }) {
       const html = e.getHTML();
       onChange(html === "<p></p>" ? "" : html);
