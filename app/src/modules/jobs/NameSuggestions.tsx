@@ -47,7 +47,7 @@ export function suggestNames(input: string, candidates: NameCandidate[], current
   }).sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "vi")).slice(0, 5);
 }
 
-export function NameSuggestions({ name, label, initial = "", candidates, currentId, busy, onPick, useName = false, pickLabel = "Mở hồ sơ" }: {
+export function NameSuggestions({ name, label, initial = "", candidates, currentId, busy, onPick, useName = false, required = !useName, pickLabel = "Mở hồ sơ" }: {
   name: string;
   label: ReactNode;
   initial?: string;
@@ -56,13 +56,14 @@ export function NameSuggestions({ name, label, initial = "", candidates, current
   busy: boolean;
   onPick?: (id: string) => void;
   useName?: boolean;
+  required?: boolean;
   pickLabel?: string;
 }) {
   const [value, setValue] = useState(initial);
   const [chosenName, setChosenName] = useState(initial);
   const matches = useName && value === chosenName ? [] : suggestNames(value, candidates, currentId);
   return <div className="name-suggestions">
-    <label>{label} <input name={name} required={!useName} maxLength={120} value={value}
+    <label>{label} <input name={name} required={required} maxLength={120} value={value}
       onChange={(event) => setValue(event.target.value)} /></label>
     {matches.length > 0 && <>
       <p className="muted" role="status">{matches.some((match) => match.exact)

@@ -1,7 +1,7 @@
 import { UiText } from "../../core/components/UiText";
 import { NameSuggestions } from "./NameSuggestions";
 import { useEffect, useState } from "react";
-import { companyTag, subscribeCompanies, type CompanyCatalog, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
+import { companyDisplayName, companyTag, subscribeCompanies, type CompanyCatalog, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
 
 export function useCompanies(catalog: CompanyCatalog) {
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
@@ -12,21 +12,22 @@ export function useCompanies(catalog: CompanyCatalog) {
 export function findCompany(companies: CompanyRecord[], name: string, id?: string | null) {
   const key = companyTag(name);
   return (id ? companies.find((company) => company.id === id) : undefined) ??
-    companies.find((company) => companyTag(company.company) === key || company.id === key);
+    (name.trim() ? companies.find((company) => companyTag(companyDisplayName(company)) === key || company.id === key) : undefined);
 }
 
-export function CompanySelect({ name, companies, current = "", required = false }: {
+export function CompanySelect({ name, companies, current = "", currentId, required = false }: {
   name: string;
   companies: CompanyRecord[];
   current?: string;
+  currentId?: string;
   required?: boolean;
 }) {
-  const matched = findCompany(companies, current);
-  const options = [...companies].sort((a, b) => a.company.localeCompare(b.company, "vi"));
-  return <select name={name} defaultValue={matched?.company ?? current} required={required}>
-    <option value="">Chọn công ty</option>
-    {current && current !== matched?.company && <option value={current}>{current}</option>}
-    {options.map((company) => <option key={company.id} value={company.company}>{company.company}</option>)}
+  const matched = findCompany(companies, current, currentId);
+  const options = [...companies].sort((a, b) => companyDisplayName(a).localeCompare(companyDisplayName(b), "vi"));
+  return <select name={name} defaultValue={matched?.id ?? (current ? "__legacy__" : "")} required={required}>
+    <option value="">Chọn đối tác</option>
+    {current && !matched && <option value="__legacy__">{current}</option>}
+    {options.map((company) => <option key={company.id} value={company.id}>{companyDisplayName(company)}</option>)}
   </select>;
 }
 export function clientNames(companies: CompanyRecord[], existingNames: string[]) {

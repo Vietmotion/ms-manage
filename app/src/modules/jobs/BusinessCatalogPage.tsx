@@ -5,7 +5,7 @@ import { Navigate } from "react-router-dom";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { useAuth } from "../../core/hooks/useAuth";
-import { saveCompany, subscribeCompanies, type CompanyCatalog, type CompanyFields, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
+import { companyDisplayName, saveCompany, subscribeCompanies, type CompanyCatalog, type CompanyFields, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
 import { canReadFinance, isCeo } from "../../core/types/auth";
 import { financeSearchText } from "../finance/finance-search";
 
@@ -24,9 +24,9 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
   const [editor, setEditor] = useState<CompanyRecord | "new" | null>(null);
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const visibility = useColumnVisibility();
   const t = useUiText();
   const isClients = catalog === "clients";
+  const visibility = useColumnVisibility(isClients ? [] : ["bankName", "bankAccount", "bankBranch", "identityNumber"]);
   const current = editor === "new" ? undefined : editor ?? undefined;
   const columns: { id: Exclude<keyof CompanyFields, "company">; label: string }[] = [
     { id: "contact", label: "Tên người liên hệ" },
@@ -34,8 +34,10 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
     { id: "email", label: "Email" },
   ];
   if (isClients) columns.push({ id: "highlight", label: "Job highlight" }, { id: "referral", label: "Người giới thiệu" });
+  else columns.push({ id: "bankName", label: "Tên ngân hàng" }, { id: "bankAccount", label: "Số tài khoản" },
+    { id: "bankBranch", label: "Chi nhánh" }, { id: "identityNumber", label: "Số CCCD" });
   const visible = columns.filter(({ id }) => visibility.isVisible(id));
-  const companies = [...(records ?? [])].sort((a, b) => a.company.localeCompare(b.company, "vi"));
+  const companies = [...(records ?? [])].sort((a, b) => companyDisplayName(a).localeCompare(companyDisplayName(b), "vi"));
   const keyword = financeSearchText(search);
   const rows = companies.filter((record) => (!companyFilter || companyFilter === record.id) &&
     [record.company, ...columns.map(({ id }) => record[id])].some((value) => financeSearchText(value ?? "").includes(keyword)));
@@ -64,6 +66,8 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
         company: read("company"),
         contact: read("contact"), phone: read("phone"), email: read("email"),
         highlight: read("highlight"), referral: read("referral"),
+        ...(!isClients ? { bankName: read("bankName"), bankAccount: read("bankAccount"),
+          bankBranch: read("bankBranch"), identityNumber: read("identityNumber") } : {}),
       }, current);
       dialog.current?.close();
     } catch (failure) {
@@ -91,9 +95,9 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
       <label><UiText id={isClients ? "Search clients" : "Search partners"} />
         <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} />
       </label>
-      <label>Công ty <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
+      <label>{isClients ? "Công ty" : "Đối tác"} <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
         <option value="">{t("All")}</option>
-        {companies.map((record) => <option key={record.id} value={record.id}>{record.company}</option>)}
+        {companies.map((record) => <option key={record.id} value={record.id}>{companyDisplayName(record)}</option>)}
       </select></label>
       <ColumnPicker columns={columns} visibility={visibility} />
     </div>
@@ -106,17 +110,18 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
           {canEdit && <th scope="col"><UiText id="Actions" /></th>}
         </tr></thead>
         <tbody>{rows.map((record) => <tr key={record.id}>
-          <th scope="row"><span className="hr-status">{record.company}</span></th>
+          <th scope="row"><span className="hr-status">{record.company || "—"}</span></th>
           {visible.map(({ id }) => <td key={id}>{record[id] || "—"}</td>)}
           {canEdit && <td><button type="button" className="ghost-btn" onClick={() => open(record)}><UiText id="Edit" /></button></td>}
         </tr>)}</tbody>
       </table></div>}
     {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="company-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>
-      <h2 id="company-editor">{current ? "Chỉnh sửa công ty" : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
+      <h2 id="company-editor">{current ? (isClients ? "Chỉnh sửa công ty" : "Chỉnh sửa đối tác") : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
-        <NameSuggestions name="company" label="Công ty" initial={current?.company} currentId={current?.id} busy={busy}
-            candidates={companies.map((record) => ({ id: record.id, name: record.company, context: record.contact }))}
+        <NameSuggestions name="company" label={isClients ? "Công ty" : "Công ty (tùy chọn)"} required={isClients}
+            initial={current?.company} currentId={current?.id} busy={busy}
+            candidates={companies.filter((record) => record.company).map((record) => ({ id: record.id, name: record.company, context: record.contact }))}
             onPick={(id) => {
               const record = companies.find((item) => item.id === id);
               if (record && canEdit) open(record);
@@ -124,6 +129,7 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
             }} />
         {columns.map(({ id, label }) => <label key={id}>{label}
           <input name={id} type={id === "email" ? "email" : id === "phone" ? "tel" : "text"}
+            inputMode={id === "bankAccount" || id === "identityNumber" ? "numeric" : undefined}
             maxLength={500} defaultValue={current?.[id]} />
         </label>)}
         {(error || loadError) && <p className="error-text" role="alert">{error || loadError}</p>}

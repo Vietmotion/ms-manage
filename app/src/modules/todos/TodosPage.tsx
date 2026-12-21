@@ -1,6 +1,6 @@
 import { SearchInput } from "../../core/components/SearchInput";
 import { UiText, useUiText } from "../../core/components/UiText";
-import { useEffect, useMemo, useRef, useState, type FormEvent, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, useCallback } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -32,6 +32,13 @@ const sortableTaskColumns = ["#", "Task", "Status", "Priority", "Due Day", "Assi
 type TaskSortColumn = typeof sortableTaskColumns[number];
 type DueDayFilter = "all" | "today" | "overdue" | "next_7_days" | "no_due_date";
 type TaskViewMode = "list" | "kanban" | "timeline";
+type ReorderView = "list" | "kanban";
+
+function applyTaskOrder<T>(items: T[], orderedIds: string[], idOf: (item: T) => string): T[] {
+  const rank = new Map(orderedIds.map((id, index) => [id, index]));
+  return [...items].sort((left, right) =>
+    (rank.get(idOf(left)) ?? rank.size) - (rank.get(idOf(right)) ?? rank.size));
+}
 
 const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -478,6 +485,15 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
   const [taskViewMode, setTaskViewMode] = useState<TaskViewMode>("list");
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [dropPosition, setDropPosition] = useState<{ id: string; after: boolean } | null>(null);
+  const [manualOrders, setManualOrders] = useState<Partial<Record<ReorderView, { context: string; ids: string[] }>>>({});
+  const filterContext = JSON.stringify([user?.uid, scope, boardId, searchTerm, statusFilter, priorityFilter, dueDayFilter]);
+  const listContext = JSON.stringify([filterContext, listSort]);
+
+  useEffect(() => {
+    setManualOrders((previous) => ({ list: previous.list?.context === listContext ? previous.list : undefined,
+      kanban: previous.kanban?.context === filterContext ? previous.kanban : undefined }));
+  }, [filterContext, listContext]);
   const [timelineAnchorDate, setTimelineAnchorDate] = useState<Date>(() => startOfDayLocal(new Date()));
   const [timelineResize, setTimelineResize] = useState<TimelineResizeState | null>(null);
   const [timelineMove, setTimelineMove] = useState<TimelineMoveState | null>(null);
@@ -572,13 +588,15 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     });
   }, [tasks, scope, board, user?.uid, searchTerm, statusFilter, priorityFilter, dueDayFilter, taskTitle, jobsById]);
 
+  const kanbanOrder = manualOrders.kanban?.context === filterContext ? manualOrders.kanban : undefined;
   const kanbanColumns = useMemo(() => {
+    const orderedTasks = kanbanOrder ? applyTaskOrder(filteredTasks, kanbanOrder.ids, (task) => task.id) : filteredTasks;
     return statuses.map((statusKey) => ({
       key: statusKey,
       label: formatStatusLabel(statusKey),
-      tasks: filteredTasks.filter((task) => task.status === statusKey)
+      tasks: orderedTasks.filter((task) => task.status === statusKey)
     }));
-  }, [filteredTasks, t]);
+  }, [filteredTasks, kanbanOrder, t]);
 
   const timelineModel = useMemo(() => {
     const dayCount = 21;
@@ -1011,7 +1029,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     }
   }
 
-  const listTasks = taskViewMode === "list" ? filteredTasks.map((task, index) => ({ task, rowNumber: index + 1 })) : [];
+  let listTasks = taskViewMode === "list" ? filteredTasks.map((task, index) => ({ task, rowNumber: index + 1 })) : [];
   if (listSort) {
     listTasks.sort((left, right) => {
       const a = taskSortValue(left.task, listSort.column, left.rowNumber);
@@ -1022,6 +1040,9 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
         : String(a).localeCompare(String(b), "vi", { sensitivity: "base", numeric: true });
       return order * listSort.direction;
     });
+  }
+  if (manualOrders.list?.context === listContext) {
+    listTasks = applyTaskOrder(listTasks, manualOrders.list.ids, ({ task }) => task.id);
   }
 
   function getAssigneeSearchResults(query: string): UserAvatarProfile[] {
@@ -1592,25 +1613,61 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     };
   }, [timelineMove, timelineModel.laneOrder, tasks]);
 
-  function onKanbanDragStart(taskId: string) {
+  function startTaskDrag(event: DragEvent<HTMLButtonElement>, taskId: string) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", taskId);
     setDraggingTaskId(taskId);
   }
 
-  function onKanbanDragEnd() {
+  function endTaskDrag() {
     setDraggingTaskId(null);
     setDragOverStatus(null);
+    setDropPosition(null);
   }
 
-  async function onKanbanDrop(targetStatus: TaskStatus) {
+  function isAfterDropMidpoint(event: DragEvent<HTMLElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return event.clientY >= bounds.top + bounds.height / 2;
+  }
+
+  function markTaskDrop(event: DragEvent<HTMLElement>, id: string) {
+    if (!draggingTaskId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (draggingTaskId === id) {
+      setDropPosition(null);
+      return;
+    }
+    event.dataTransfer.dropEffect = "move";
+    const after = isAfterDropMidpoint(event);
+    setDropPosition((previous) => previous?.id === id && previous.after === after ? previous : { id, after });
+  }
+
+  function reorderTasks(view: ReorderView, visibleIds: string[], draggedId: string, target?: { id: string; after: boolean }) {
+    if (draggedId === target?.id) return;
+    const ids = visibleIds.filter((id) => id !== draggedId);
+    const targetIndex = target ? ids.indexOf(target.id) : -1;
+    ids.splice(targetIndex < 0 ? ids.length : targetIndex + Number(target?.after), 0, draggedId);
+    setManualOrders((previous) => ({
+      ...previous,
+      [view]: { context: view === "list" ? listContext : filterContext, ids }
+    }));
+  }
+
+  async function onKanbanDrop(targetStatus: TaskStatus, target?: { id: string; after: boolean }) {
     if (!draggingTaskId) {
       return;
     }
 
     const taskToMove = tasks.find((task) => task.id === draggingTaskId);
-    if (!taskToMove || taskToMove.status === targetStatus) {
-      onKanbanDragEnd();
+    endTaskDrag();
+    if (!taskToMove) return;
+    const visibleIds = kanbanColumns.flatMap((column) => column.tasks.map((task) => task.id));
+    if (taskToMove.status === targetStatus) {
+      reorderTasks("kanban", visibleIds, draggingTaskId, target);
       return;
     }
+    if (taskToMove.scoreApproved) return;
 
     const previousStatus = taskToMove.status;
 
@@ -1627,6 +1684,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
 
     try {
       await updateTaskStatus(draggingTaskId, targetStatus);
+      reorderTasks("kanban", visibleIds, draggingTaskId, target);
     } catch (err) {
       console.error(err);
       setTasks((prev) =>
@@ -1640,8 +1698,6 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
         )
       );
       setError("Failed to move task status.");
-    } finally {
-      onKanbanDragEnd();
     }
   }
 
@@ -1776,47 +1832,59 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                 const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
 
                 return (
-                  <button
+                  <div
                     key={task.id}
-                    type="button"
-                    className="tasks-table-row"
-                    onClick={() => handleTaskClick(task)}
+                    className="task-drop-target"
+                    data-drop-position={dropPosition?.id === task.id ? (dropPosition.after ? "after" : "before") : undefined}
+                    onDragOver={(event) => markTaskDrop(event, task.id)}
+                    onDrop={(event) => {
+                      if (!draggingTaskId) return;
+                      event.preventDefault();
+                      reorderTasks("list", listTasks.map(({ task }) => task.id), draggingTaskId,
+                        { id: task.id, after: isAfterDropMidpoint(event) });
+                      endTaskDrag();
+                    }}
                   >
-                    <span className="tasks-cell-index">{rowNumber}</span>
-                    <span className="tasks-cell-title">
-                      <strong>{taskTitle(task)}</strong>
-                      <small>{formatDescriptionPreview(task.description)}</small>
-                    </span>
-                    <span className={`tasks-pill tasks-pill-status tasks-pill-status-${task.status}`}>
-                      {formatStatusLabel(task.status)}
-                    </span>
-                    <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
-                      {t(task.priority)}
-                    </span>
-                    <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
-                      {formatTaskDueDayLabel(task)}
-                    </span>
-                    <span className="tasks-cell-assignee">
-                      <span className="tasks-assignee-avatar-stack" aria-hidden="true">
-                        {assignees.length === 0 ? (
-                          <span className="tasks-assignee-avatar">?</span>
-                        ) : (
-                          assignees.slice(0, 5).map((assignee) => (
-                            <span key={assignee.uid} className="tasks-assignee-avatar" title={assignee.label}>
-                              {assignee.photoURL ? (
-                                <img src={assignee.photoURL} alt="" className="tasks-assignee-avatar-img" />
-                              ) : (
-                                getAvatarInitial(assignee.label)
-                              )}
-                            </span>
-                          ))
-                        )}
+                    <button type="button" className="tasks-table-row" draggable
+                      onDragStart={(event) => startTaskDrag(event, task.id)}
+                      onDragEnd={endTaskDrag}
+                      onClick={() => handleTaskClick(task)}>
+                      <span className="tasks-cell-index">{rowNumber}</span>
+                      <span className="tasks-cell-title">
+                        <strong>{taskTitle(task)}</strong>
+                        <small>{formatDescriptionPreview(task.description)}</small>
                       </span>
-                      <span className="tasks-assignee-name">
-                        {assignees.length === 0 ? "Unassigned" : `${assignees.length} assignee${assignees.length > 1 ? "s" : ""}`}
+                      <span className={`tasks-pill tasks-pill-status tasks-pill-status-${task.status}`}>
+                        {formatStatusLabel(task.status)}
                       </span>
-                    </span>
-                  </button>
+                      <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
+                        {t(task.priority)}
+                      </span>
+                      <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
+                        {formatTaskDueDayLabel(task)}
+                      </span>
+                      <span className="tasks-cell-assignee">
+                        <span className="tasks-assignee-avatar-stack" aria-hidden="true">
+                          {assignees.length === 0 ? (
+                            <span className="tasks-assignee-avatar">?</span>
+                          ) : (
+                            assignees.slice(0, 5).map((assignee) => (
+                              <span key={assignee.uid} className="tasks-assignee-avatar" title={assignee.label}>
+                                {assignee.photoURL ? (
+                                  <img src={assignee.photoURL} alt="" className="tasks-assignee-avatar-img" />
+                                ) : (
+                                  getAvatarInitial(assignee.label)
+                                )}
+                              </span>
+                            ))
+                          )}
+                        </span>
+                        <span className="tasks-assignee-name">
+                          {assignees.length === 0 ? "Unassigned" : `${assignees.length} assignee${assignees.length > 1 ? "s" : ""}`}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -1833,10 +1901,13 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                   dragOverStatus === column.key ? "kanban-column kanban-column-drop-active" : "kanban-column"
                 }
                 onDragOver={(event) => {
+                  if (!draggingTaskId) return;
                   event.preventDefault();
                   setDragOverStatus(column.key);
+                  setDropPosition(null);
                 }}
                 onDragEnter={(event) => {
+                  if (!draggingTaskId) return;
                   event.preventDefault();
                   setDragOverStatus(column.key);
                 }}
@@ -1863,46 +1934,53 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                     const assignees = resolveAssigneeProfiles(getTaskAssigneeUids(task));
 
                     return (
-                      <button
+                      <div
                         key={task.id}
-                        type="button"
-                        className="kanban-card"
-                        draggable={!task.scoreApproved}
-                        onDragStart={() => onKanbanDragStart(task.id)}
-                        onDragEnd={onKanbanDragEnd}
-                        onClick={() => handleTaskClick(task)}
+                        className="task-drop-target"
+                        data-drop-position={dropPosition?.id === task.id ? (dropPosition.after ? "after" : "before") : undefined}
+                        onDragOver={(event) => markTaskDrop(event, task.id)}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          void onKanbanDrop(column.key, { id: task.id, after: isAfterDropMidpoint(event) });
+                        }}
                       >
-                        <strong>{taskTitle(task)}</strong>
-                        <small>{formatDescriptionPreview(task.description)}</small>
-                        <div className="kanban-card-meta">
-                          <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
-                            {t(task.priority)}
+                        <button type="button" className="kanban-card" draggable
+                          onDragStart={(event) => startTaskDrag(event, task.id)}
+                          onDragEnd={endTaskDrag}
+                          onClick={() => handleTaskClick(task)}>
+                          <strong>{taskTitle(task)}</strong>
+                          <small>{formatDescriptionPreview(task.description)}</small>
+                          <div className="kanban-card-meta">
+                            <span className={`tasks-pill tasks-pill-priority tasks-pill-priority-${task.priority}`}>
+                              {t(task.priority)}
+                            </span>
+                            <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
+                              {t(formatKanbanDeadline(task))}
+                            </span>
+                          </div>
+                          <span className="tasks-cell-assignee">
+                            <span className="tasks-assignee-avatar-stack" aria-hidden="true">
+                              {assignees.length === 0 ? (
+                                <span className="tasks-assignee-avatar">?</span>
+                              ) : (
+                                assignees.slice(0, 5).map((assignee) => (
+                                  <span key={assignee.uid} className="tasks-assignee-avatar" title={assignee.label}>
+                                    {assignee.photoURL ? (
+                                      <img src={assignee.photoURL} alt="" className="tasks-assignee-avatar-img" />
+                                    ) : (
+                                      getAvatarInitial(assignee.label)
+                                    )}
+                                  </span>
+                                ))
+                              )}
+                            </span>
+                            <span className="tasks-assignee-name">
+                              {assignees.length === 0 ? "Unassigned" : `${assignees.length} assignee${assignees.length > 1 ? "s" : ""}`}
+                            </span>
                           </span>
-                          <span className={`tasks-cell-due-day tasks-cell-due-day-${getTaskDueTone(task)}`}>
-                            {t(formatKanbanDeadline(task))}
-                          </span>
-                        </div>
-                        <span className="tasks-cell-assignee">
-                          <span className="tasks-assignee-avatar-stack" aria-hidden="true">
-                            {assignees.length === 0 ? (
-                              <span className="tasks-assignee-avatar">?</span>
-                            ) : (
-                              assignees.slice(0, 5).map((assignee) => (
-                                <span key={assignee.uid} className="tasks-assignee-avatar" title={assignee.label}>
-                                  {assignee.photoURL ? (
-                                    <img src={assignee.photoURL} alt="" className="tasks-assignee-avatar-img" />
-                                  ) : (
-                                    getAvatarInitial(assignee.label)
-                                  )}
-                                </span>
-                              ))
-                            )}
-                          </span>
-                          <span className="tasks-assignee-name">
-                            {assignees.length === 0 ? "Unassigned" : `${assignees.length} assignee${assignees.length > 1 ? "s" : ""}`}
-                          </span>
-                        </span>
-                      </button>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>}

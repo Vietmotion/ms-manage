@@ -1,5 +1,6 @@
 import { SearchInput } from "../../core/components/SearchInput";
 import { CompanySelect, findCompany, useCompanies } from "../jobs/CompanySelect";
+import { companyDisplayName } from "../../core/services/repositories/company-catalog.repository";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -22,7 +23,10 @@ export function OutsourcingPage() {
   const canEdit = canManageFinance(user);
   const canCreate = canReadFinance(user);
   const catalog = useCompanies("partners");
-  const supplierLabel = (contract: OutsourceContract) => findCompany(catalog, contract.supplier, contract.supplierTag)?.company ?? contract.supplier;
+  const supplierLabel = (contract: OutsourceContract) => {
+    const partner = findCompany(catalog, contract.supplier, contract.supplierTag);
+    return partner ? companyDisplayName(partner) : contract.supplier;
+  };
   const [contracts, setContracts] = useState<OutsourceContract[] | null>(null);
   const [jobs, setJobs] = useState<JobRecord[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -71,10 +75,11 @@ export function OutsourcingPage() {
           const date = read(slot + "Date");
           return amount === null && !date ? null : { amount: amount ?? 0, date };
         }
-        const supplier = read("supplier");
-        const partner = findCompany(catalog, supplier);
+        const supplierId = read("supplier");
+        const partner = catalog.find((record) => record.id === supplierId);
+        const supplier = partner ? companyDisplayName(partner) : supplierId === "__legacy__" ? current?.supplier ?? "" : "";
         await saveOutsource({
-          jobId: read("jobId"), supplier: partner?.company ?? supplier,
+          jobId: read("jobId"), supplier,
           ...(partner ? { supplierTag: partner.id } : current?.supplierTag ? { supplierTag: current.supplierTag } : {}),
           signedDate: read("signedDate"), notes: read("notes"),
           amount: parseWholeVnd(read("amount")) ?? 0,
@@ -170,7 +175,7 @@ export function OutsourcingPage() {
           <label>Job <select name="jobId" defaultValue={current?.jobId ?? ""} required>
             <option value="" disabled>Chọn job</option>{jobs?.map((job) => <option key={job.id} value={job.id}>{jobLabel(job.id)}</option>)}
           </select></label>
-          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current ? supplierLabel(current) : ""} required /></label>
+          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current?.supplier} currentId={current?.supplierTag} required /></label>
           <div className="ms-work-two">
             <label>Ngày ký hợp đồng <input type="date" name="signedDate" defaultValue={current?.signedDate ?? employmentDate()} required /></label>
             <label>Số tiền sau VAT/PIT <MoneyInput name="amount" amount={current?.amount} required /></label>

@@ -500,7 +500,7 @@ service cloud.firestore {
         data.jobId is string && exists(/databases/$(database)/documents/jobs/$(data.jobId)) &&
         data.supplier is string && data.supplier.trim().size() > 0 && data.supplier.size() <= 120 &&
         (!('supplierTag' in data) || (data.supplierTag is string &&
-          (get(/databases/$(database)/documents/partnerCatalog/$(data.supplierTag)).data.company == data.supplier ||
+          (partnerSupplierName(data.supplierTag) == data.supplier ||
             (resource != null && resource.data.get('supplierTag', null) == data.supplierTag && resource.data.supplier == data.supplier)))) &&
         workDate(data.signedDate) && data.amount is int && data.amount > 0 && data.amount <= 1000000000000 &&
         validOutsourcePayment(data.payment1) && validOutsourcePayment(data.payment2) && validOutsourcePayment(data.payment3) &&
@@ -508,15 +508,28 @@ service cloud.firestore {
         data.revision is int && data.updatedAt == request.time;
     }
 
-    function validCompanyRecord(data) {
-      return data.keys().hasOnly(['company', 'contact', 'phone', 'email', 'highlight', 'referral', 'updatedAt']) &&
-        data.company is string && data.company.trim().size() > 0 && data.company.size() <= 120 &&
+    function partnerSupplierName(id) {
+      let partner = get(/databases/$(database)/documents/partnerCatalog/$(id)).data;
+      return partner.company.size() > 0 ? partner.company : partner.contact;
+    }
+
+    function validCompanyRecord(data, partner) {
+      let common = ['company', 'contact', 'phone', 'email', 'highlight', 'referral', 'updatedAt'];
+      return data.keys().hasOnly(partner ? common.concat(['bankName', 'bankAccount', 'bankBranch', 'identityNumber']) : common) &&
+        data.company is string && data.company.size() <= 120 &&
         data.contact is string && data.contact.size() <= 500 &&
+        (data.company.trim().size() > 0 || (partner && data.contact.trim().size() > 0 && data.contact.size() <= 120)) &&
+        (!partner || (validPartnerField(data.get('bankName', '')) && validPartnerField(data.get('bankAccount', '')) &&
+          validPartnerField(data.get('bankBranch', '')) && validPartnerField(data.get('identityNumber', '')))) &&
         data.phone is string && data.phone.size() <= 500 &&
         data.email is string && data.email.size() <= 500 &&
         data.highlight is string && data.highlight.size() <= 500 &&
         data.referral is string && data.referral.size() <= 500 &&
         data.updatedAt == request.time;
+    }
+
+    function validPartnerField(value) {
+      return value is string && value.size() <= 500;
     }
 
     function canCreateCompany() {
@@ -533,16 +546,16 @@ service cloud.firestore {
 
     match /clientCatalog/{companyId} {
       allow read: if canManageFinance() || hasAccessTeam(['account']);
-      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data) &&
+      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data, false) &&
         !exists(/databases/$(database)/documents/companyNameClaims/clientCatalog/names/$(companyId));
-      allow update: if isCeo() && validCompanyRecord(request.resource.data);
+      allow update: if isCeo() && validCompanyRecord(request.resource.data, false);
     }
 
     match /partnerCatalog/{companyId} {
       allow read: if canManageFinance() || hasAccessTeam(['account']);
-      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data) &&
+      allow create: if canCreateCompany() && validCompanyRecord(request.resource.data, true) &&
         !exists(/databases/$(database)/documents/companyNameClaims/partnerCatalog/names/$(companyId));
-      allow update: if isCeo() && validCompanyRecord(request.resource.data);
+      allow update: if isCeo() && validCompanyRecord(request.resource.data, true);
     }
 
     match /outsourceContracts/{contractId} {

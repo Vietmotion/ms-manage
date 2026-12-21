@@ -1,4 +1,4 @@
-import { companyTag } from "../../core/services/repositories/company-catalog.repository";
+import { companyDisplayName, companyTag } from "../../core/services/repositories/company-catalog.repository";
 import { findCompany, useCompanies } from "../jobs/CompanySelect";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { useAuth } from "../../core/hooks/useAuth";
@@ -104,10 +104,10 @@ export function FinanceReportPage() {
     return () => stop.forEach((unsubscribe) => unsubscribe());
   }, [user]);
 
-  const outsourcing = outsourceRecords?.map((contract) => ({
-    ...contract,
-    supplier: findCompany(partnerCatalog, contract.supplier, contract.supplierTag)?.company ?? contract.supplier
-  }));
+  const outsourcing = outsourceRecords?.map((contract) => {
+    const partner = findCompany(partnerCatalog, contract.supplier, contract.supplierTag);
+    return { ...contract, supplier: partner ? companyDisplayName(partner) : contract.supplier };
+  });
   const jobMap = new Map(jobs?.map((job) => [job.id, job]));
   const report = jobs && entries && projects && outsourcing && expenses
     ? summarizeFinance(groupByYear ? year : month, entries, projects, outsourcing, expenses, jobMap) : null;

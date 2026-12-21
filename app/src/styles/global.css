@@ -1257,9 +1257,17 @@ a {
 
 .kanban-column-list {
   display: grid;
-  gap: 8px;
-  padding: 10px;
+  padding: 6px 10px;
   align-content: start;
+}
+
+.task-drop-target {
+  display: grid;
+  min-width: 0;
+}
+
+.kanban-column-list > .task-drop-target {
+  padding-block: 4px;
 }
 
 .kanban-card {
@@ -1276,6 +1284,40 @@ a {
 
 .kanban-card:active {
   cursor: grabbing;
+}
+
+.tasks-table-row[draggable="true"] {
+  cursor: grab;
+}
+
+.task-drop-target[data-drop-position="before"] > button {
+  box-shadow: inset 0 2px var(--accent-500);
+}
+
+.task-drop-target[data-drop-position="after"] > button {
+  box-shadow: inset 0 -2px var(--accent-500);
+}
+
+.task-drop-target > button {
+  transition: translate 140ms ease-out;
+}
+
+.task-drop-target:has(+ [data-drop-position="before"]) > button,
+.task-drop-target[data-drop-position="after"]:has(+ .task-drop-target) > button {
+  translate: 0 -6px;
+  pointer-events: none;
+}
+
+.task-drop-target + [data-drop-position="before"] > button,
+.task-drop-target[data-drop-position="after"] + .task-drop-target > button {
+  translate: 0 6px;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-drop-target > button {
+    transition: none;
+  }
 }
 
 .kanban-card:hover,
@@ -1443,7 +1485,7 @@ a {
   cursor: pointer;
 }
 
-.tasks-table-row:last-child {
+.tasks-table-body > .task-drop-target:last-child > .tasks-table-row {
   border-bottom: 0;
 }
 
