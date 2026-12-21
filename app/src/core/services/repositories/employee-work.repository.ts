@@ -17,6 +17,7 @@ export interface WorkLog extends Owner {
 export interface OvertimeRequest extends Owner {
   id: string;
   jobId?: string;
+  jobName?: string;
   date: string;
   startTime: string;
   endTime: string;
@@ -61,8 +62,10 @@ export function subscribeOvertime(uid: string | null, onData: (records: Overtime
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))), onError);
 }
 
-export async function submitOvertime(owner: Owner, jobId: string, date: string, startTime: string, endTime: string, reason: string) {
-  if (!jobId) throw new Error("Chọn job dùng cho yêu cầu OT.");
+export async function submitOvertime(owner: Owner, job: { jobId: string } | { jobName: string }, date: string, startTime: string, endTime: string, reason: string) {
+  const jobFields = "jobId" in job ? { jobId: job.jobId } : { jobName: job.jobName.trim() };
+  const name = "jobName" in jobFields ? jobFields.jobName : jobFields.jobId;
+  if (!name || name.length > 120) throw new Error("Nhập tên job tối đa 120 ký tự hoặc chọn job có sẵn.");
   if (!reason.trim()) throw new Error("Nhập lý do làm thêm.");
   const minutes = workMinutes(startTime, endTime, 0);
   const day = `${owner.userUid}_${date}`;
@@ -76,7 +79,7 @@ export async function submitOvertime(owner: Owner, jobId: string, date: string, 
       ...owner, date, minutes: worked, overtimeId: requestRef.id, hasOvertime: true, updatedAt: serverTimestamp()
     });
     transaction.set(requestRef, {
-      ...owner, jobId, date, startMinute: timeMinutes(startTime), endMinute: timeMinutes(endTime), minutes,
+      ...owner, ...jobFields, date, startMinute: timeMinutes(startTime), endMinute: timeMinutes(endTime), minutes,
       reason: reason.trim(), status: "pending", reviewNote: "", response: "", reviewedBy: null,
       createdAt: serverTimestamp(), updatedAt: serverTimestamp()
     });

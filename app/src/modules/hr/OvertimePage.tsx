@@ -109,7 +109,7 @@ export function OvertimePage() {
           <summary>
             <span>
               <strong>{employee?.fullName || "Hồ sơ nhân sự không còn khả dụng"}</strong>
-              <span>{job?.name ?? (request.jobId ? "Không có tên job" : "Phiếu chưa gắn job")}</span>
+              <span>{job?.name ?? request.jobName ?? (request.jobId ? "Không có tên job" : "Phiếu chưa gắn job")}</span>
               <span>{request.date} · {request.startTime} → {request.endTime} · {durationLabel(request.minutes)}</span>
             </span>
             <span className="ghost-btn ot-request-expand">Chi tiết</span>

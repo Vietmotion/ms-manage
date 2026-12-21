@@ -90,7 +90,8 @@ service cloud.firestore {
 
     match /deletedRecords/{collectionName}/records/{recordId} {
       allow read: if isCeo() && collectionName != 'task_comments' &&
-        (collectionName != 'tasks' || resource.data.data.get('personal', false) == false);
+        (collectionName != 'tasks' || (resource.data.data.get('personal', false) == false &&
+          isPublicTaskBoard(resource.data.data.get('boardId', null))));
       allow create: if signedIn() &&
         collectionName in ['projects', 'tasks', 'employees', 'employeeCompensation', 'leaveRequests',
           'financeEntries', 'outsourceContracts', 'financeExpenses', 'announcements', 'jobs', 'task_comments'] &&
@@ -147,22 +148,50 @@ service cloud.firestore {
       return jobId == null || isActiveJob(jobId);
     }
 
+    function canManageTaskBoards() {
+      return canManageFinance() || hasAccessTeam(['account']);
+    }
+
+    function isPublicTaskBoard(boardId) {
+      return boardId == null || (boardId is string &&
+        get(/databases/$(database)/documents/taskBoards/$(boardId)).data.get('visibility', 'public') == 'public');
+    }
+
+    function canWorkInTaskBoard(boardId) {
+      return boardId == null || (boardId is string && canWorkWithBoard(
+        get(/databases/$(database)/documents/taskBoards/$(boardId)).data));
+    }
+
+    function canWorkWithBoard(board) {
+      return board.get('visibility', 'public') == 'public' ||
+        uid() in board.get('memberUids', []);
+    }
+
     function validTaskBoard(data) {
       let boardId = data.get('boardId', null);
       let jobId = data.get('jobId', null);
       return boardId == null || (boardId is string && boardId.matches('^[A-Za-z0-9]{20}$') &&
         !data.get('personal', false) &&
-        exists(/databases/$(database)/documents/taskBoards/$(boardId)) &&
+        canWorkInTaskBoard(boardId) &&
         (jobId == null || jobId in get(/databases/$(database)/documents/taskBoards/$(boardId)).data.jobIds));
     }
 
     match /taskBoards/{boardId} {
-      allow read: if signedIn();
-      allow create, update: if (canManageFinance() || hasAccessTeam(['account'])) &&
-        request.resource.data.keys().hasOnly(['name', 'jobIds', 'updatedAt']) &&
-        request.resource.data.name is string && request.resource.data.name.trim().size() > 0 &&
-        request.resource.data.name.size() <= 80 && request.resource.data.jobIds is list &&
-        request.resource.data.jobIds.size() <= 100 && request.resource.data.updatedAt == request.time;
+      allow read: if canManageTaskBoards() || (signedIn() &&
+        (resource.data.visibility == 'public' || uid() in resource.data.memberUids));
+      allow create: if canManageTaskBoards() && validBoardFields(request.resource.data) &&
+        request.resource.data.visibility == 'public' && request.resource.data.memberUids == [uid()];
+      allow update: if canManageTaskBoards() && validBoardFields(request.resource.data) &&
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibility', 'memberUids', 'updatedAt']) ||
+          (canWorkWithBoard(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobIds', 'updatedAt'])));
+    }
+
+    function validBoardFields(data) {
+      return data.keys().hasOnly(['name', 'jobIds', 'visibility', 'memberUids', 'updatedAt']) &&
+        data.visibility in ['public', 'private'] && data.memberUids is list && data.memberUids.size() <= 100 &&
+        (data.visibility == 'public' || data.memberUids.size() > 0) &&
+        data.name is string && data.name.trim().size() > 0 &&
+        data.name.size() <= 80 && data.jobIds is list && data.jobIds.size() <= 100 && data.updatedAt == request.time;
     }
 
     function validTaskAssignees(data) {
@@ -171,6 +200,13 @@ service cloud.firestore {
       return assignees is list && assignees.size() <= 1 &&
         (primary == null || (primary is string && primary.size() > 0)) &&
         (assignees.size() == 0 || assignees[0] == primary && primary != null);
+    }
+
+    function validBoardAssignee(data) {
+      let boardId = data.get('boardId', null);
+      let assignee = data.get('assigneeUid', null);
+      return assignee == null || isPublicTaskBoard(boardId) ||
+        assignee in get(/databases/$(database)/documents/taskBoards/$(boardId)).data.memberUids;
     }
 
     function reducesLegacyTaskAssignees(before, after) {
@@ -230,23 +266,28 @@ service cloud.firestore {
 
     match /tasks/{taskId} {
       allow read: if signedIn() &&
-        (resource.data.personal == false || (resource.data.personal == true && resource.data.reporterUid == uid()));
+        ((resource.data.personal == false && canWorkInTaskBoard(resource.data.boardId)) ||
+          (resource.data.personal == true && resource.data.reporterUid == uid()));
       allow create: if hasRole(['admin', 'manager', 'hr', 'staff']) && isIncomingOwner('reporterUid') && validTaskJob() && validTaskAssignees(request.resource.data) &&
+        validBoardAssignee(request.resource.data) &&
         !request.resource.data.keys().hasAny(['score', 'scoreApproved']) && validTaskBoard(request.resource.data) &&
-        request.resource.data.personal is bool &&
+        request.resource.data.personal is bool && 'boardId' in request.resource.data &&
         (!request.resource.data.personal || request.resource.data.assigneeUid == uid());
-      allow update: if (resource.data.get('personal', false) ? isOwner('reporterUid') :
-          (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid'))) &&
+      allow update: if signedIn() && (resource.data.get('personal', false) ? isOwner('reporterUid') :
+          (resource.data.get('boardId', null) != null ? canWorkInTaskBoard(resource.data.boardId) :
+            (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid')))) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personal', 'boardId']) &&
         (!resource.data.get('personal', false) ||
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids', 'reporterUid'])) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['jobId']) ||
           (validTaskJob() && validTaskBoard(request.resource.data))) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assigneeUid', 'assigneeUids']) ||
-          validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)) &&
+          (validBoardAssignee(request.resource.data) &&
+            (validTaskAssignees(request.resource.data) || reducesLegacyTaskAssignees(resource.data, request.resource.data)))) &&
         validTaskScoreUpdate(taskId);
       allow delete: if (resource.data.get('personal', false) ? isOwner('reporterUid') :
           (hasRole(['admin', 'manager']) || isTaskAssignee() || isOwner('reporterUid'))) &&
+        canWorkInTaskBoard(resource.data.get('boardId', null)) &&
         resource.data.get('scoreApproved', false) == false && hasDeletionArchive('tasks', taskId);
     }
 
@@ -618,13 +659,17 @@ service cloud.firestore {
       allow read: if hasRole(['admin']) || hasAccessTeam(['admin']) || isOwner('userUid');
       allow create: if isIncomingOwner('userUid') && ownsEmployee(request.resource.data.employeeId) &&
         request.resource.data.keys().hasOnly([
-          'employeeId', 'userUid', 'jobId', 'date', 'startMinute', 'endMinute', 'minutes', 'reason', 'status',
+          'employeeId', 'userUid', 'jobId', 'jobName', 'date', 'startMinute', 'endMinute', 'minutes', 'reason', 'status',
           'reviewNote', 'response', 'reviewedBy', 'createdAt', 'updatedAt'
         ]) && request.resource.data.status == 'pending' && request.resource.data.reviewNote == '' &&
         request.resource.data.response == '' && request.resource.data.reviewedBy == null &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time &&
         workDate(request.resource.data.date) && workText(request.resource.data.reason) &&
-        validMinutes(request.resource.data, 0) && isActiveJob(request.resource.data.jobId) &&
+        validMinutes(request.resource.data, 0) &&
+        (('jobId' in request.resource.data && !('jobName' in request.resource.data) && isActiveJob(request.resource.data.jobId)) ||
+          (!('jobId' in request.resource.data) && 'jobName' in request.resource.data &&
+            request.resource.data.jobName is string && request.resource.data.jobName.size() <= 120 &&
+            request.resource.data.jobName.trim().size() > 0)) &&
         hasWorkTotalForOvertime(requestId, request.resource.data);
       allow update: if request.resource.data.updatedAt == request.time && (
         (hasRole(['admin']) && resource.data.status == 'pending' &&
@@ -648,6 +693,9 @@ service cloud.firestore {
     function validTaskNotification(data) {
       let task = get(/databases/$(database)/documents/tasks/$(data.entityId)).data;
       return data.entityType == 'task' && !task.get('personal', false) &&
+        isPublicTaskBoard(task.get('boardId', null)) &&
+        (task.get('boardId', null) == null || (data.message == 'Mở Mighty-Tasks để xem chi tiết.' &&
+          data.title in ['New task assigned', 'You were mentioned'])) &&
         (task.reporterUid == uid() || task.assigneeUid == uid() || hasRole(['admin', 'manager', 'hr'])) &&
         ((data.type == 'task' && data.recipientUid == task.assigneeUid) ||
           (data.type == 'mention' && data.get('commentId', null) is string &&
@@ -677,7 +725,8 @@ service cloud.firestore {
 
     function canAccessTaskComments(taskId) {
       let task = get(/databases/$(database)/documents/tasks/$(taskId)).data;
-      return task.personal == false || (task.personal == true && task.reporterUid == uid());
+      return (task.personal == false && canWorkInTaskBoard(task.get('boardId', null))) ||
+        (task.personal == true && task.reporterUid == uid());
     }
 
     match /task_comments/{commentId} {

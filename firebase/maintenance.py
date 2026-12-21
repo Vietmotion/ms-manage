@@ -26,6 +26,45 @@ def migrate_company_tasks(db, apply):
     return count
 
 
+def migrate_task_board_access(db, apply):
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    count = 0
+    for board in db.collection("taskBoards").stream():
+        fields = board.to_dict()
+        updates = {key: value for key, value in {"visibility": "public", "memberUids": []}.items() if key not in fields}
+        if updates:
+            if apply:
+                board.reference.update(updates, option=db.write_option(last_update_time=board.update_time))
+            count += 1
+    for task in db.collection("tasks").stream():
+        if "boardId" not in task.to_dict():
+            if apply:
+                task.reference.update({"boardId": None}, option=db.write_option(last_update_time=task.update_time))
+            count += 1
+
+    notifications = db.collection("notifications").where(filter=FieldFilter("entityType", "==", "task"))
+    for notice in notifications.stream():
+        fields = notice.to_dict()
+        if fields.get("type") not in {"task", "mention"}:
+            continue
+        task_id = fields.get("entityId")
+        if not isinstance(task_id, str) or not task_id or "/" in task_id:
+            continue
+        task = db.document("tasks", task_id).get().to_dict()
+        if task and not task.get("boardId"):
+            continue
+        safe = {
+            "title": "New task assigned" if fields["type"] == "task" else "You were mentioned",
+            "message": "Mở Mighty-Tasks để xem chi tiết.",
+        }
+        if any(fields.get(key) != value for key, value in safe.items()):
+            if apply:
+                notice.reference.update(safe, option=db.write_option(last_update_time=notice.update_time))
+            count += 1
+    return count
+
+
 def purge_private_tasks(db, apply):
     from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -100,7 +139,9 @@ def import_export(session, project, filename, apply, overwrite):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["migrate-company-tasks", "purge-private-tasks", "import-json"])
+    operations = {"migrate-company-tasks": migrate_company_tasks, "migrate-task-board-access": migrate_task_board_access,
+                  "purge-private-tasks": purge_private_tasks}
+    parser.add_argument("action", choices=[*operations, "import-json"])
     parser.add_argument("--project", required=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--file", type=Path)
@@ -122,8 +163,7 @@ def main():
         from google.cloud import firestore
 
         db = firestore.Client(project=args.project)
-        operation = migrate_company_tasks if args.action == "migrate-company-tasks" else purge_private_tasks
-        count = operation(db, args.apply)
+        count = operations[args.action](db, args.apply)
     print(f"{'Applied' if args.apply else 'Dry run'} on {args.project}: {count} records")
 
 

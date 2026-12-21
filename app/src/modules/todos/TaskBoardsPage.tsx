@@ -5,6 +5,7 @@ import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services
 import { createTaskBoard, subscribeTaskBoards, type TaskBoard } from "../../core/services/repositories/task-boards.repository";
 import { canReadFinance } from "../../core/types/auth";
 import { TodosPage } from "./TodosPage";
+import { TaskBoardSettings } from "./TaskBoardSettings";
 
 export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
   const { boardId } = useParams();
@@ -19,8 +20,13 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const board = boards?.find((item) => item.id === boardId);
+  const canWorkInBoard = !board || board.visibility === "public" || board.memberUids.includes(user?.uid ?? "");
+  const settings = board && canManage ? <TaskBoardSettings key={board.id} board={board} /> : undefined;
 
-  useEffect(() => subscribeTaskBoards(setBoards, () => setLoadError("Không tải được danh sách trang con.")), []);
+  useEffect(() => {
+    if (!user || scope === "mine") return;
+    return subscribeTaskBoards(user.uid, canManage, setBoards, () => setLoadError("Không tải được danh sách trang con."));
+  }, [user?.uid, canManage, scope]);
   useEffect(() => {
     if (!editor) return;
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -35,7 +41,7 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canManage || !jobs || busy) return;
+    if (!editor || !canManage || !user || !jobs || busy) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name") ?? "").trim();
     const jobIds = data.getAll("jobId").map(String);
@@ -46,7 +52,7 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
     setBusy(true);
     setFormError("");
     try {
-      const id = await createTaskBoard(name, jobIds);
+      const id = await createTaskBoard(name, jobIds, user.uid);
       dialog.current?.close();
       navigate(`/todos/boards/${id}`);
     } catch {
@@ -65,9 +71,11 @@ export function TaskBoardsPage({ scope = "all" }: { scope?: "all" | "mine" }) {
 
   return <div className="stack-gap">
     {loadError && <p className="error-text" role="alert">{loadError}</p>}
-    {!boardId || board
-      ? <TodosPage key={board?.id ?? scope} scope={scope} board={board} boards={boards ?? []} navigation={navigation} />
-      : <>{navigation}{!loadError && <p role="status">{boards ? "Không tìm thấy trang con." : "Đang tải trang con…"}</p>}</>}
+    {(!boardId || board) && canWorkInBoard
+      ? <TodosPage key={board?.id ?? scope} scope={scope} board={board} boards={boards ?? []} navigation={navigation} boardSettings={settings} />
+      : <><div className="todo-function-menu">{navigation}{settings}</div>
+        {!loadError && <p role="status">{board ? "Trang Private chỉ hiển thị task cho thành viên được chọn."
+          : boards ? "Không tìm thấy trang con hoặc bạn chưa có quyền truy cập." : "Đang tải trang con…"}</p>}</>}
     {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog task-board-dialog"
       aria-labelledby="task-board-editor" onClose={() => setEditor(false)}
       onCancel={(event) => { if (busy) event.preventDefault(); }}>

@@ -722,6 +722,11 @@ a {
   padding: 10px 14px;
 }
 
+.todo-board-toolbar:has(.task-board-settings-menu[open]) {
+  position: relative;
+  z-index: 2;
+}
+
 .todo-board-toolbar .todo-function-menu {
   flex-wrap: wrap;
 }
@@ -749,13 +754,27 @@ a {
   flex: 0 0 auto;
 }
 
+.todo-board-toolbar .todo-menu-actions.has-board-settings {
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr)) max-content;
+  width: min(100%, 590px);
+}
+
+.task-board-settings-menu summary {
+  min-width: 36px;
+}
+
+.task-board-settings-menu > button {
+  white-space: nowrap;
+}
+
 .todo-board-toolbar .todo-filter-select {
   min-width: 0;
   width: 100%;
 }
 
 @media (max-width: 480px) {
-  .todo-board-toolbar .todo-menu-actions {
+  .todo-board-toolbar .todo-menu-actions,
+  .todo-board-toolbar .todo-menu-actions.has-board-settings {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3212,6 +3231,11 @@ a {
 
 .ms-work-tabs {
   justify-content: flex-start;
+}
+
+.finance-export-action {
+  margin-inline-start: auto;
+  justify-content: flex-end;
 }
 
 .my-calendar-frame {

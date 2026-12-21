@@ -68,7 +68,7 @@ export function WorkspaceExportButton({ workspace }: { workspace: keyof typeof e
 
   return <>
     <button type="button" className="ghost-btn" disabled={busy} onClick={() => void download()}>
-      {busy ? "Đang xuất…" : "Xuất JSON"}
+      {busy ? "Đang xuất…" : workspace === "finance" ? "Export" : "Xuất JSON"}
     </button>
     {error && <span role="alert" className="error-text">{error}</span>}
   </>;

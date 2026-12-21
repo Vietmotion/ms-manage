@@ -417,9 +417,10 @@ interface TodosPageProps {
   board?: TaskBoard;
   boards: TaskBoard[];
   navigation?: React.ReactNode;
+  boardSettings?: React.ReactNode;
 }
 
-export function TodosPage({ scope = "all", board, boards, navigation }: TodosPageProps) {
+export function TodosPage({ scope = "all", board, boards, navigation, boardSettings }: TodosPageProps) {
   const [tasksExpanded, setTasksExpanded] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedTaskId = searchParams.get("task");
@@ -834,12 +835,13 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       const createdId = await addTaskComment(selectedTask.id, user.uid, trimmedBody);
       const mentionEmails = new Set([...trimmedBody.matchAll(/(?:^|\s)@([^\s]+@[^\s]+)/g)]
         .map((match) => match[1].replace(/[.,!?;:]+$/, "").toLowerCase()));
-      if (!selectedTask.personal) {
+      if (!selectedTask.personal && board?.visibility !== "private") {
         const mentioned = Object.values(userAvatarMap).filter((profile) =>
           profile.uid !== user.uid && mentionEmails.has(profile.email.toLowerCase()));
         void Promise.all(mentioned.map((profile) => createNotification({
           recipientUid: profile.uid, type: "mention", title: "You were mentioned",
-          message: selectedTask.title.slice(0, 500), entityType: "task", entityId: selectedTask.id, commentId: createdId
+          message: selectedTask.boardId ? "Mở Mighty-Tasks để xem chi tiết." : selectedTask.title.slice(0, 500),
+          entityType: "task", entityId: selectedTask.id, commentId: createdId
         }))).catch(() => setCommentError("Đã đăng bình luận, nhưng chưa gửi được một số thông báo nhắc tên."));
       }
       setComments((prev) => {
@@ -866,7 +868,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     } finally {
       setIsSubmittingComment(false);
     }
-  }, [user, selectedTask, commentBody, userAvatarMap]);
+  }, [user, selectedTask, commentBody, userAvatarMap, board?.visibility]);
 
   function formatStatusLabel(value: TaskStatus) {
     return t(statusLabels[value]);
@@ -1048,7 +1050,8 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
   function getAssigneeSearchResults(query: string): UserAvatarProfile[] {
     const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
     const needle = normalize(query.trim().replace(/^@/, ""));
-    const users = Object.values(userAvatarMap);
+    const users = Object.values(userAvatarMap).filter((profile) =>
+      board?.visibility !== "private" || board.memberUids.includes(profile.uid));
 
     if (!needle) {
       return users.slice(0, 8);
@@ -1065,7 +1068,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       .slice(0, 8);
   }
 
-  const mentionDraft = selectedTask?.personal ? null : commentBody.match(/(?:^|\s)@([^\s]*)$/);
+  const mentionDraft = selectedTask?.personal || board?.visibility === "private" ? null : commentBody.match(/(?:^|\s)@([^\s]*)$/);
   const mentionOptions = mentionDraft
     ? getAssigneeSearchResults(mentionDraft[1]).filter((profile) => profile.email && profile.uid !== user?.uid)
     : [];
@@ -1149,14 +1152,14 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       });
 
       handleCloseCreateModal();
-      normalizedAssigneeUids
+      if (board?.visibility !== "private") normalizedAssigneeUids
         .filter((uid) => uid !== user.uid)
         .forEach((recipientUid) => {
           void createNotification({
             recipientUid,
             type: "task",
             title: "New task assigned",
-            message: trimmedTitle.slice(0, 500),
+            message: board ? "Mở Mighty-Tasks để xem chi tiết." : trimmedTitle.slice(0, 500),
             entityType: "task",
             entityId: createdId
           }).catch((notifErr) => {
@@ -1295,10 +1298,13 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
     setError(null);
     try {
       await updateTaskDetails(draft.id, changes);
-      if (!draft.personal && fields.assigneeUid && fields.assigneeUid !== user?.uid && "assigneeUid" in changes) {
+      const taskBoard = boards.find((item) => item.id === draft.boardId);
+      if (!draft.personal && taskBoard?.visibility !== "private" &&
+          fields.assigneeUid && fields.assigneeUid !== user?.uid && "assigneeUid" in changes) {
         void createNotification({
           recipientUid: fields.assigneeUid, type: "task", title: "New task assigned",
-          message: fields.title.slice(0, 500), entityType: "task", entityId: draft.id
+          message: draft.boardId ? "Mở Mighty-Tasks để xem chi tiết." : fields.title.slice(0, 500),
+          entityType: "task", entityId: draft.id
         }).catch((error) => console.warn("Could not notify task assignee:", error));
       }
       savedTaskRef.current = { ...draft, score: fields.score === undefined ? savedTaskRef.current?.score : fields.score };
@@ -1706,7 +1712,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
       <div className={navigation ? "panel todo-menu-panel todo-board-toolbar" : "panel todo-menu-panel"}>
         <div className="todo-function-menu">
           {navigation ?? <h2>{scope === "mine" ? "My Task" : board?.name ?? "Mighty-Tasks"}</h2>}
-          <div className="todo-menu-actions">
+          <div className={boardSettings ? "todo-menu-actions has-board-settings" : "todo-menu-actions"}>
             <button type="button" className="primary-btn" onClick={handleOpenCreateModal}>
               + Create Task
             </button>
@@ -1754,6 +1760,7 @@ export function TodosPage({ scope = "all", board, boards, navigation }: TodosPag
                 <option value="no_due_date"><UiText id="No due day" /></option>
               </select>
             </label>
+            {boardSettings}
           </div>
         </div>
       </div>

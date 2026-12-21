@@ -1,3 +1,4 @@
+import { subscribePublicTaskBoards } from "./task-boards.repository";
 import { archiveAndDelete } from "./deleted-records.repository";
 import {
   addDoc,
@@ -95,12 +96,10 @@ export function subscribeTasksForUser(
   boardId?: string
 ): Unsubscribe {
   const tasks = collection(db, "tasks");
-  const companyFilters = boardId ? [where("boardId", "==", boardId)] : [];
-  const company = query(tasks, where("personal", "==", false),
-    ...(scope === "mine" ? [where("assigneeUid", "==", uid)] : companyFilters));
-  if (scope === "all") return subscribeTaskQueries([company], onData, onError);
-  const personal = query(tasks, where("personal", "==", true), where("reporterUid", "==", uid));
-  return subscribeTaskQueries([company, personal], onData, onError);
+  if (boardId) {
+    return subscribeTaskQueries([query(tasks, where("personal", "==", false), where("boardId", "==", boardId))], onData, onError);
+  }
+  return subscribeAcrossPublicBoards(uid, scope, onData, onError);
 }
 
 function subscribeTaskQueries(
@@ -109,22 +108,68 @@ function subscribeTaskQueries(
   onError: (error: unknown) => void
 ): Unsubscribe {
   const results = sources.map((): TaskRecord[] => []);
-  const stop = sources.map((source, index) => onSnapshot(source, (snapshot) => {
+  const emit = () => onData(results.flat().sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
+  const stop = sources.map((source, index) => onSnapshot(source, { includeMetadataChanges: true }, (snapshot) => {
+    if (snapshot.metadata.fromCache) return;
     results[index] = snapshot.docs.map(mapTaskDoc);
-    onData(results.flat().sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)));
-  }, onError));
+    emit();
+  }, (error) => {
+    results[index] = [];
+    emit();
+    onError(error);
+  }));
   return () => stop.forEach((unsubscribe) => unsubscribe());
+}
+
+function subscribeAcrossPublicBoards(
+  uid: string,
+  scope: "all" | "mine",
+  onData: (records: TaskRecord[]) => void,
+  onError: (error: unknown) => void,
+  date?: string
+): Unsubscribe {
+  const tasks = collection(db, "tasks");
+  const optionalDate = date ? [where("dueDate", "==", date)] : [];
+  const assignee = scope === "mine" ? [where("assigneeUid", "==", uid)] : [];
+  const publicQuery = (boardId: string | null) =>
+    query(tasks, where("boardId", "==", boardId), where("personal", "==", false), ...assignee, ...optionalDate);
+  const records = new Map<string | null, TaskRecord[]>();
+  const emit = () => onData([...records.values()].flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  const standalone = [publicQuery(null)];
+  if (scope === "mine") standalone.push(query(tasks, where("personal", "==", true), where("reporterUid", "==", uid), ...optionalDate));
+  const stopStandalone = subscribeTaskQueries(standalone, (items) => { records.set(null, items); emit(); }, onError);
+  const boardStops = new Map<string, Unsubscribe>();
+  function clearBoard(id: string) {
+    boardStops.get(id)?.();
+    boardStops.delete(id);
+    records.delete(id);
+  }
+  const stopBoards = subscribePublicTaskBoards((ids) => {
+    const visible = new Set(ids);
+    boardStops.forEach((_, id) => { if (!visible.has(id)) clearBoard(id); });
+    for (const id of ids) {
+      if (!boardStops.has(id)) boardStops.set(id, subscribeTaskQueries([publicQuery(id)], (items) => {
+        records.set(id, items);
+        emit();
+      }, onError));
+    }
+    emit();
+  }, (error) => {
+    boardStops.forEach((_, id) => clearBoard(id));
+    emit();
+    onError(error);
+  });
+  return () => {
+    stopStandalone();
+    stopBoards();
+    boardStops.forEach((stop) => stop());
+  };
 }
 
 export function subscribeTasksDueOn(
   uid: string, date: string, onData: (records: TaskRecord[]) => void, onError: (error: unknown) => void
 ): Unsubscribe {
-  const tasks = collection(db, "tasks");
-  const due = where("dueDate", "==", date);
-  return subscribeTaskQueries([
-    query(tasks, due, where("personal", "==", false), where("assigneeUid", "==", uid)),
-    query(tasks, due, where("personal", "==", true), where("reporterUid", "==", uid))
-  ], onData, onError);
+  return subscribeAcrossPublicBoards(uid, "mine", onData, onError, date);
 }
 
 export async function createTask(input: CreateTaskInput): Promise<string> {
@@ -132,7 +177,7 @@ export async function createTask(input: CreateTaskInput): Promise<string> {
   const created = await addDoc(tasksRef, {
     personal: input.personal === true,
     ...(input.proposedJobName ? { proposedJobName: input.proposedJobName } : {}),
-    ...(input.boardId ? { boardId: input.boardId } : {}),
+    boardId: input.boardId ?? null,
     title: input.title,
     ...(input.jobId === undefined ? {} : { jobId: input.jobId }),
     description: input.description,

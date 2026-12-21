@@ -228,11 +228,13 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 : "Đã gửi OT đến Admin và CEO.",
               (data) => {
                 if (!date || date > today) throw new Error("Chọn ngày làm hợp lệ.");
-                const name = exactName(String(data.get("job") ?? ""));
+                const enteredJob = String(data.get("job") ?? "").trim();
+                const name = exactName(enteredJob);
                 const matches = availableJobs.filter((job) =>
                   [overtimeJobLabel(job), job.name, jobDisplayId(job)].some((entry) => exactName(entry) === name));
-                if (matches.length !== 1) throw new Error("Chọn một job có sẵn từ danh sách gợi ý.");
-                return submitOvertime(owner, matches[0].id, date,
+                if (matches.length > 1) throw new Error("Có nhiều job trùng tên. Hãy chọn gợi ý có đúng mã job.");
+                const job = matches[0] ? { jobId: matches[0].id } : { jobName: enteredJob };
+                return submitOvertime(owner, job, date,
                   String(data.get("start")), String(data.get("end")), String(data.get("reason") ?? ""));
               })}>
               <label>Tên job <input name="job" list={overtimeJobListId} placeholder="Gõ tên hoặc mã job"
@@ -241,7 +243,6 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 {availableJobs.map((job) => <option key={job.id} value={overtimeJobLabel(job)} />)}
               </datalist>
               {formError("jobs")}
-              {!availableJobs.length && !errors.jobs && <p className="muted">Chưa có job để chọn.</p>}
               <div className="ms-work-two"><label>Giờ bắt đầu <input type="time" name="start" required /></label>
                 <label>Giờ kết thúc <input type="time" name="end" required /></label></div>
               <label>Lý do và công việc đã làm <textarea name="reason" rows={3} maxLength={1000} required /></label>
@@ -250,7 +251,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 <button type="button" className="ghost-btn" disabled={!!activeForm} onClick={() => overtimeDialog.current?.close()}>
                   <UiText id="Cancel" />
                 </button>
-                <button className="primary-btn" disabled={!!activeForm || !availableJobs.length || !date}>Gửi yêu cầu OT</button>
+                <button className="primary-btn" disabled={!!activeForm || !date}>Gửi yêu cầu OT</button>
               </div>
             </form>
           </section>
@@ -264,7 +265,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
               const adjustment = adjustments.get(request.id);
               return <li key={request.id}>
               <div className="ms-work-heading"><strong>{request.date} · {durationLabel(request.minutes)}</strong><span className="hr-status">{overtimeStatuses[request.status]}</span></div>
-              <p><strong>Job</strong> · {request.jobId ? `${jobById.get(request.jobId)?.name ?? "Đang tải tên job"} · ${jobDisplayId(jobById.get(request.jobId) ?? request.jobId)}` : "Đơn cũ chưa gắn job"}</p>
+              <p><strong>Job</strong> · {request.jobId ? `${jobById.get(request.jobId)?.name ?? "Đang tải tên job"} · ${jobDisplayId(jobById.get(request.jobId) ?? request.jobId)}` : request.jobName || "Đơn cũ chưa gắn job"}</p>
               {adjustment && <p className="muted">
                 OT được tính {durationLabel(adjustment.eligible)}
                 {adjustment.deducted > 0 && ` · Trừ ${durationLabel(adjustment.deducted)} bù giờ làm thiếu`}
