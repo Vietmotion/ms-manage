@@ -1,4 +1,4 @@
-import { useRef, type ComponentPropsWithoutRef } from "react";
+import { useLayoutEffect, useRef, type ComponentPropsWithoutRef } from "react";
 import { useUiText } from "../../core/components/UiText";
 
 type CommentInputProps = Omit<ComponentPropsWithoutRef<"textarea">, "onChange" | "value"> & {
@@ -6,10 +6,18 @@ type CommentInputProps = Omit<ComponentPropsWithoutRef<"textarea">, "onChange" |
   onChange: (value: string) => void;
 };
 
-export function TaskCommentInput({ value, onChange, onKeyDown, ...props }: CommentInputProps) {
+export function TaskCommentInput({ value, onChange, onKeyDown, className = "", ...props }: CommentInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const letTabLeave = useRef(false);
   const t = useUiText();
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input || CSS.supports("field-sizing", "content")) return;
+    input.style.height = "auto";
+    const border = input.offsetHeight - input.clientHeight;
+    input.style.height = `${input.scrollHeight + border}px`;
+  }, [value]);
 
   function prefixLines(mode: "bullet" | "indent" | "outdent") {
     const input = inputRef.current;
@@ -35,13 +43,13 @@ export function TaskCommentInput({ value, onChange, onKeyDown, ...props }: Comme
   }
 
   return <div className="comment-format-input">
-    <div className="inline-actions comment-format-tools">
-      <button className="ghost-btn" type="button" disabled={props.disabled} title={t("Bullet list")}
+    <div className="rte-toolbar">
+      <button className="rte-toolbar-btn" type="button" disabled={props.disabled} title={t("Bullet list")}
         aria-label={t("Bullet list")} onMouseDown={(event) => event.preventDefault()} onClick={() => prefixLines("bullet")}>• ≡</button>
-      <button className="ghost-btn" type="button" disabled={props.disabled} title={t("Indent")}
+      <button className="rte-toolbar-btn" type="button" disabled={props.disabled} title={t("Indent")}
         aria-label={t("Indent")} onMouseDown={(event) => event.preventDefault()} onClick={() => prefixLines("indent")}>⇥</button>
     </div>
-    <textarea {...props} ref={inputRef} className="comment-textarea" value={value}
+    <textarea {...props} ref={inputRef} className={`comment-textarea auto-grow-notes ${className}`} value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === "Escape") { letTabLeave.current = true; return; }

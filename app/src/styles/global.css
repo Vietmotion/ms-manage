@@ -736,6 +736,22 @@ a {
   min-width: 0;
 }
 
+.todo-board-tab[draggable="true"] {
+  cursor: grab;
+}
+
+.todo-board-tab[data-dragging="true"] {
+  opacity: 0.6;
+}
+
+.todo-board-tab[data-drop-side="before"] {
+  box-shadow: inset 3px 0 var(--accent-500);
+}
+
+.todo-board-tab[data-drop-side="after"] {
+  box-shadow: inset -3px 0 var(--accent-500);
+}
+
 .todo-board-toolbar .todo-filter-field {
   min-width: 0;
 }
@@ -2106,6 +2122,7 @@ a {
 
 .comment-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2179,12 +2196,15 @@ a {
   word-break: break-word;
 }
 
-.comment-format-tools {
-  padding-bottom: 6px;
+.comment-format-input {
+  overflow: hidden;
+  border: 1px solid var(--field-border);
+  border-radius: 5px;
+  background: var(--field-bg);
 }
 
-.comment-format-tools > button {
-  padding: 4px 8px;
+.comment-format-input:focus-within {
+  border-color: var(--accent-500);
 }
 
 .comment-item-actions {
@@ -2201,6 +2221,7 @@ a {
 .comment-input-area {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 8px;
   border-top: 1px solid var(--modal-divider);
   padding-top: 12px;
@@ -2222,6 +2243,21 @@ a {
 .comment-textarea:focus {
   outline: none;
   border-color: var(--accent-500);
+}
+
+.comment-format-input > .comment-textarea {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  max-block-size: clamp(7rem, 28dvh, 15rem);
+  resize: none;
+  overflow-y: auto;
+}
+
+.comment-format-input > .comment-edit-textarea {
+  min-block-size: 7rem;
+  max-block-size: clamp(7rem, 35dvh, 18rem);
 }
 
 .comment-submit-btn {
@@ -3242,7 +3278,7 @@ a {
   justify-content: flex-start;
 }
 
-.finance-export-action {
+.workspace-export-action {
   margin-inline-start: auto;
   justify-content: flex-end;
 }
@@ -3469,6 +3505,20 @@ a {
 
 .ms-work-two input {
   min-width: 0;
+}
+
+.ot-request-columns > section {
+  min-width: 0;
+}
+
+.ot-request-columns h3 {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .ot-request-columns.ms-work-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ot-request > summary {

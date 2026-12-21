@@ -134,6 +134,7 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
   const columnVisibility = useColumnVisibility(["brief", "reward", "invoiceCode", "invoiceDate", "notes"]);
   const columns = [
     { id: "project", label: "Dự án" },
+    { id: "jobId", label: "Mã job" },
     { id: "client", label: "Client" },
     { id: "brief", label: "Ngày brief" },
     { id: "reward", label: "Ngày reward" },
@@ -180,7 +181,8 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
         const outsource = outsourceTotals?.get(job.id) ?? project?.outsourceVnd;
         const phase = projectPhase(job);
         return <tr key={job.id}>
-          <th scope="row">{job.name} <small>· {jobDisplayId(job)}</small></th>
+          <th scope="row">{job.name}</th>
+          {shown("jobId") && <td><code title={job.code ?? job.id}>{jobDisplayId(job)}</code></td>}
           {shown("client") && <td>{customerLabel(job) || "—"}</td>}
           {shown("brief") && <td>{showDate(job.receivedDate ?? job.createdDate)}</td>}
           {shown("reward") && <td>{showDate(project?.rewardDate)}</td>}

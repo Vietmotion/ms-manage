@@ -74,6 +74,48 @@ export function OvertimePage() {
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const profiles = new Map(employees.map((employee) => [employee.id, employee]));
   if (!canRead) return <Navigate to="/forbidden" replace />;
+  const approved = visible.filter((request) => request.status === "approved");
+  const needsReview = visible.filter((request) => request.status === "pending" || request.status === "clarification");
+  const rejected = visible.filter((request) => request.status === "rejected");
+
+  function renderRequest(request: OvertimeRequest) {
+    const pay = (request.status === "approved" ? approvedAdjustments : adjustments).get(request.id);
+    const employee = profiles.get(request.employeeId);
+    const job = request.jobId ? jobById.get(request.jobId) : undefined;
+    return <li key={request.id}>
+      <details className="ot-request">
+        <summary>
+          <span>
+            <strong>{employee?.fullName || "Hồ sơ nhân sự không còn khả dụng"}</strong>
+            <span>{job?.name ?? request.jobName ?? (request.jobId ? "Không có tên job" : "Phiếu chưa gắn job")}</span>
+            <span>{request.date} · {request.startTime} → {request.endTime} · {durationLabel(request.minutes)}</span>
+          </span>
+          <span className="ghost-btn ot-request-expand">Chi tiết</span>
+          <span className="ghost-btn ot-request-collapse">Thu gọn</span>
+        </summary>
+        <div className="ot-request-details">
+          <p><strong><UiText id="Status" /></strong> · {overtimeStatuses[request.status]}</p>
+          {request.jobId && <p><strong>Mã job</strong> · {jobDisplayId(job ?? request.jobId)}</p>}
+          {pay && <p>Giờ làm đã báo cáo {durationLabel(pay.worked)} · <strong>OT tính tiền {durationLabel(pay.eligible)}</strong>
+            {pay.deducted > 0 && ` · Trừ ${durationLabel(pay.deducted)} bù giờ làm thiếu`}</p>}
+          <p>Hệ số OT {overtimePercentage(request.date)}%</p>
+          {!pay && request.status !== "rejected" && <p className="muted">Chưa có tổng giờ làm để đối chiếu.</p>}
+          <p><strong>Nội dung OT</strong> · {request.reason || "—"}</p>
+          {request.reviewNote && <p><strong>Phản hồi gần nhất</strong> · {request.reviewNote}</p>}
+          {request.response && <p><strong>Giải trình của nhân sự</strong> · {request.response}</p>}
+          {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
+            <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
+            <div className="inline-actions">
+              <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt!</button>
+              <button name="decision" value="clarification" className="ghost-btn" disabled={submitting}>Yêu cầu giải trình</button>
+              <button name="decision" value="rejected" className="ghost-btn" disabled={submitting}>Từ chối</button>
+            </div>
+          </form>}
+        </div>
+      </details>
+    </li>;
+  }
+
   return <section className="panel stack-gap hr-page">
     <section className="stack-gap" aria-labelledby="ot-final-title">
       <header className="ms-work-heading">
@@ -99,44 +141,22 @@ export function OvertimePage() {
     </div>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {!visible.length && <p className="muted">{loading ? "Đang tải…" : "Chưa có yêu cầu ở trạng thái này."}</p>}
-    <ul className="ms-work-records">{visible.map((request) => {
-      const pay = (request.status === "approved" ? approvedAdjustments : adjustments).get(request.id);
-      const employee = profiles.get(request.employeeId);
-      const job = request.jobId ? jobById.get(request.jobId) : undefined;
-      return <li key={request.id}>
-        <details className="ot-request">
-          <summary>
-            <span>
-              <strong>{employee?.fullName || "Hồ sơ nhân sự không còn khả dụng"}</strong>
-              <span>{job?.name ?? request.jobName ?? (request.jobId ? "Không có tên job" : "Phiếu chưa gắn job")}</span>
-              <span>{request.date} · {request.startTime} → {request.endTime} · {durationLabel(request.minutes)}</span>
-            </span>
-            <span className="ghost-btn ot-request-expand">Chi tiết</span>
-            <span className="ghost-btn ot-request-collapse">Thu gọn</span>
-          </summary>
-          <div className="ot-request-details">
-            <p><strong><UiText id="Status" /></strong> · {overtimeStatuses[request.status]}</p>
-            {request.jobId && <p><strong>Mã job</strong> · {jobDisplayId(job ?? request.jobId)}</p>}
-            {pay && <p>Giờ làm đã báo cáo {durationLabel(pay.worked)} · <strong>OT tính tiền {durationLabel(pay.eligible)}</strong>
-              {pay.deducted > 0 && ` · Trừ ${durationLabel(pay.deducted)} bù giờ làm thiếu`}</p>}
-            <p>Hệ số OT {overtimePercentage(request.date)}%</p>
-            {!pay && request.status !== "rejected" && <p className="muted">Chưa có tổng giờ làm để đối chiếu.</p>}
-            <p><strong>Nội dung OT</strong> · {request.reason || "—"}</p>
-            {request.reviewNote && <p><strong>Phản hồi gần nhất</strong> · {request.reviewNote}</p>}
-            {request.response && <p><strong>Giải trình của nhân sự</strong> · {request.response}</p>}
-            {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
-              <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
-              <div className="inline-actions">
-                <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt!</button>
-                <button name="decision" value="clarification" className="ghost-btn" disabled={submitting}>Yêu cầu giải trình</button>
-                <button name="decision" value="rejected" className="ghost-btn" disabled={submitting}>Từ chối</button>
-              </div>
-            </form>}
-          </div>
-        </details>
-      </li>;
-    })}</ul>
+    <div className="ms-work-grid ot-request-columns">
+      <section className="stack-gap" aria-labelledby="ot-approved-title">
+        <h3 id="ot-approved-title">Đã duyệt · {approved.length}</h3>
+        {approved.length > 0 ? <ul className="ms-work-records">{approved.map(renderRequest)}</ul>
+          : <p className="muted">{loading ? "Đang tải…" : "Chưa có phiếu đã duyệt trong phạm vi đang xem."}</p>}
+      </section>
+      <section className="stack-gap" aria-labelledby="ot-action-title">
+        <h3 id="ot-action-title">Chờ duyệt và cần giải trình · {needsReview.length}</h3>
+        {needsReview.length > 0 ? <ul className="ms-work-records">{needsReview.map(renderRequest)}</ul>
+          : <p className="muted">{loading ? "Đang tải…" : "Chưa có phiếu cần xử lý trong phạm vi đang xem."}</p>}
+      </section>
+    </div>
+    {rejected.length > 0 && <details className="dashboard-history" key={status} open={status === "rejected" || undefined}>
+      <summary>Từ chối · {rejected.length}</summary>
+      <ul className="ms-work-records">{rejected.map(renderRequest)}</ul>
+    </details>}
   </section>;
 }
 

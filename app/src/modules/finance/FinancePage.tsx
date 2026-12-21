@@ -22,9 +22,7 @@ export function FinanceWorkspace() {
       <NavLink to="/finance/outsourcing" className={tabClass}>Outsourcing</NavLink>
       <NavLink to="/finance/expenses" className={tabClass}><UiText id="Expenses" /></NavLink>
       {user?.accessTeam === "account" && <NavLink to="/finance/clients" className={tabClass}><UiText id="Client catalog" /></NavLink>}
-      {isCeo(user) && <div className="finance-export-action inline-actions">
-        <WorkspaceExportButton workspace="finance" />
-      </div>}
+      {isCeo(user) && <WorkspaceExportButton workspace="finance" />}
     </nav>
     <Outlet />
   </div>;

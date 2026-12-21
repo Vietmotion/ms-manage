@@ -42,7 +42,7 @@ export function TaskCommentBody({ comment, canEdit }: { comment: TaskCommentReco
   return <>
     {canEdit && draft ? (
       <form onSubmit={(event) => void save(event)}>
-        <TaskCommentInput autoFocus aria-label={t("Edit comment")}
+        <TaskCommentInput autoFocus rows={5} className="comment-edit-textarea" aria-label={t("Edit comment")}
           value={draft.body} disabled={busy}
           onChange={(body) => setDraft({ ...draft, body })} />
         <div className="comment-item-actions">

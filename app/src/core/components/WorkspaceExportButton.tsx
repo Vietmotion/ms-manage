@@ -66,10 +66,10 @@ export function WorkspaceExportButton({ workspace }: { workspace: keyof typeof e
     }
   }
 
-  return <>
+  return <div className="workspace-export-action inline-actions">
     <button type="button" className="ghost-btn" disabled={busy} onClick={() => void download()}>
-      {busy ? "Đang xuất…" : workspace === "finance" ? "Export" : "Xuất JSON"}
+      {busy ? "Đang xuất…" : "Export"}
     </button>
     {error && <span role="alert" className="error-text">{error}</span>}
-  </>;
+  </div>;
 }
