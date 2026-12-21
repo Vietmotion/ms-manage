@@ -215,7 +215,11 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
           </section>
         <dialog {...{ closedby: "any" }} ref={overtimeDialog} className="modal-content hr-create-dialog dashboard-request-dialog"
           aria-labelledby="dashboard-overtime-title" onCancel={(event) => { if (activeForm) event.preventDefault(); }}>
-          <h3 id="dashboard-overtime-title"><UiText id="Submit overtime" /></h3>
+          <header className="modal-topbar">
+            <h3 id="dashboard-overtime-title"><UiText id="Submit overtime" /></h3>
+            <button type="button" className="modal-close-btn" aria-label="Đóng bảng gửi OT"
+              disabled={!!activeForm} onClick={() => overtimeDialog.current?.close()}>×</button>
+          </header>
           <section className="stack-gap">
             {notice && <p className="dashboard-feedback" role="status">{notice}</p>}
             <p>Ngày tăng ca: <strong>{date || "Chưa chọn ngày làm việc"}</strong></p>

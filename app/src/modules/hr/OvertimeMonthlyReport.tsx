@@ -1,4 +1,5 @@
 import { UiText } from "../../core/components/UiText";
+import { useState } from "react";
 import { monthlyOvertime } from "../../core/utils/payroll";
 import type { EmployeeCompensation } from "../../core/services/repositories/employee-profiles.repository";
 import type { OvertimeRequest } from "../../core/services/repositories/employee-work.repository";
@@ -6,6 +7,11 @@ import type { EmployeeRecord } from "../../core/types/domain";
 import { durationLabel, standardWorkdays, type DailyWorkTotal } from "../../core/utils/employee-work";
 
 const vnd = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+const columns = [
+  ["name", <UiText id="HR" />], ["count", "Phiếu đã duyệt"], ["submitted", "OT đã ghi"],
+  ["minutes", "OT tính tiền"], ["rate", "Lương giờ"], ["amount", "Tiền OT tạm tính"], ["unmatched", "Đối chiếu"]
+] as const;
+type SortColumn = typeof columns[number][0];
 
 interface ReportProps {
   month: string;
@@ -17,13 +23,22 @@ interface ReportProps {
 }
 
 export function OvertimeMonthlyReport({ month, requests, totals, profiles, compensation, onViewRequests }: ReportProps) {
+  const [sort, setSort] = useState<{ column: SortColumn; direction: 1 | -1 }>({ column: "minutes", direction: -1 });
   const overtime = monthlyOvertime(month, requests, totals, compensation);
   if (!overtime.size) return <p className="muted">Tháng này chưa có phiếu OT đã duyệt.</p>;
 
   const workdays = standardWorkdays(month);
   const rows = [...overtime].map(([id, row]) => ({
-    ...row, id, name: profiles.get(id)?.fullName || "Hồ sơ không còn khả dụng"
-  })).sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name, "vi"));
+    ...row, id, name: profiles.get(id)?.fullName || "Hồ sơ không còn khả dụng",
+    unmatched: row.missingDays + row.missingRates
+  })).sort((a, b) => {
+    const left = sort.column === "rate" && a.mixedRates ? null : a[sort.column];
+    const right = sort.column === "rate" && b.mixedRates ? null : b[sort.column];
+    if (left === null || right === null) return Number(left === null) - Number(right === null) || a.name.localeCompare(b.name, "vi");
+    const order = typeof left === "number" && typeof right === "number"
+      ? left - right : String(left).localeCompare(String(right), "vi");
+    return order * sort.direction || a.name.localeCompare(b.name, "vi");
+  });
   const incomplete = rows.some((row) => row.missingDays > 0 || row.missingRates > 0);
   const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
 
@@ -33,8 +48,18 @@ export function OvertimeMonthlyReport({ month, requests, totals, profiles, compe
     <div className="hr-scroll">
       <table className="hr-table" aria-labelledby="ot-final-title">
         <thead><tr>
-          <th scope="col"><UiText id="HR" /></th><th scope="col">Phiếu đã duyệt</th><th scope="col">OT đã ghi</th><th scope="col">OT tính tiền</th>
-          <th scope="col">Lương giờ</th><th scope="col">Tiền OT tạm tính</th><th scope="col">Đối chiếu</th>
+          {columns.map(([column, label]) => {
+            const active = sort.column === column;
+            return <th key={column} scope="col" aria-sort={active ? (sort.direction === 1 ? "ascending" : "descending") : undefined}>
+              <button type="button" className="tasks-sort-button" aria-pressed={active}
+                onClick={() => setSort((previous) => ({
+                  column, direction: previous.column === column && previous.direction === 1 ? -1 : 1
+                }))}>
+                <span className="tasks-sort-icon" aria-hidden="true">{active ? (sort.direction === 1 ? "↑" : "↓") : "↕"}</span>
+                {label}
+              </button>
+            </th>;
+          })}
         </tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
           <th scope="row">{row.name}</th>
