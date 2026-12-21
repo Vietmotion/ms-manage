@@ -3378,7 +3378,7 @@ a {
   align-items: start;
 }
 
-.dashboard-request-dialog > h3 {
+.dashboard-request-dialog > :is(h3, .modal-topbar) {
   grid-column: 1 / -1;
 }
 
