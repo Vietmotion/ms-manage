@@ -3264,6 +3264,37 @@ a {
   overflow-y: auto;
 }
 
+.dashboard-notification-heading,
+.notification-read-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-read-controls {
+  flex-wrap: wrap;
+}
+
+.notification-read-status,
+.notification-unread-count {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.notification-read-status {
+  color: var(--text-muted);
+  border: 1px solid var(--surface-border);
+}
+
+.notification-unread-count,
+.notification-read-status[data-read="false"] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
 .dashboard-notification-list li[data-unread="true"] {
   border-inline-start: 3px solid var(--accent-500);
 }

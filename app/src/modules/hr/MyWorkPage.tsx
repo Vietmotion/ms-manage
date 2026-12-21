@@ -2,7 +2,7 @@ import { TaskScoreboard } from "../../core/components/TaskScoreboard";
 import { MyCalendarPage } from "./MyCalendarPage";
 import { DashboardNotifications } from "./DashboardNotifications";
 import { UiText } from "../../core/components/UiText";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord, LeaveRequestRecord, LeaveType } from "../../core/types/domain";
 import { employmentDate, employeePay, employmentStatusLabels } from "../../core/utils/employee-pay";
@@ -14,6 +14,11 @@ import {
 } from "../../core/services/repositories/employee-work.repository";
 
 import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { exactName } from "../jobs/NameSuggestions";
+
+function overtimeJobLabel(job: JobRecord) {
+  return `${job.name} · ${jobDisplayId(job)}`;
+}
 
 export function MyWorkPage() {
   const { user } = useAuth();
@@ -67,6 +72,7 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
 
   const jobById = new Map(jobs.map((job) => [job.id, job]));
   const availableJobs = jobs.filter((job) => job.status === "active");
+  const overtimeJobListId = useId();
   const employee = profiles?.length === 1 ? profiles[0] : null;
   const owner = employee ? { userUid: uid, employeeId: employee.id } : null;
   const currentLog = logs.find((log) => log.date === date && log.employeeId === employee?.id);
@@ -222,13 +228,18 @@ function MyWork({ uid, name, email }: { uid: string; name: string; email: string
                 : "Đã gửi OT đến Admin và CEO.",
               (data) => {
                 if (!date || date > today) throw new Error("Chọn ngày làm hợp lệ.");
-                return submitOvertime(owner, String(data.get("jobId") ?? ""), date,
+                const name = exactName(String(data.get("job") ?? ""));
+                const matches = availableJobs.filter((job) =>
+                  [overtimeJobLabel(job), job.name, jobDisplayId(job)].some((entry) => exactName(entry) === name));
+                if (matches.length !== 1) throw new Error("Chọn một job có sẵn từ danh sách gợi ý.");
+                return submitOvertime(owner, matches[0].id, date,
                   String(data.get("start")), String(data.get("end")), String(data.get("reason") ?? ""));
               })}>
-              <label>Tên job <select name="jobId" defaultValue="" required>
-                <option value="">Chọn job</option>
-                {availableJobs.map((job) => <option value={job.id} key={job.id}>{job.name} · {jobDisplayId(job)}</option>)}
-              </select></label>
+              <label>Tên job <input name="job" list={overtimeJobListId} placeholder="Gõ tên hoặc mã job"
+                autoComplete="off" required /></label>
+              <datalist id={overtimeJobListId}>
+                {availableJobs.map((job) => <option key={job.id} value={overtimeJobLabel(job)} />)}
+              </datalist>
               {formError("jobs")}
               {!availableJobs.length && !errors.jobs && <p className="muted">Chưa có job để chọn.</p>}
               <div className="ms-work-two"><label>Giờ bắt đầu <input type="time" name="start" required /></label>
