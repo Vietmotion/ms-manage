@@ -5,7 +5,9 @@ import { Navigate } from "react-router-dom";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { useAuth } from "../../core/hooks/useAuth";
-import { companyDisplayName, saveCompany, subscribeCompanies, type CompanyCatalog, type CompanyFields, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
+import { companyDisplayName, companyTag, confirmClientAlias, saveCompany, subscribeCompanies, type CompanyCatalog, type CompanyFields, type CompanyRecord } from "../../core/services/repositories/company-catalog.repository";
+import { subscribeJobs, type JobRecord } from "../../core/services/repositories/jobs.repository";
+import { findCompany } from "./CompanySelect";
 import { canReadFinance, isCeo } from "../../core/types/auth";
 import { financeSearchText } from "../finance/finance-search";
 
@@ -22,6 +24,9 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState("");
   const [editor, setEditor] = useState<CompanyRecord | "new" | null>(null);
+  const [sourceName, setSourceName] = useState("");
+  const [jobs, setJobs] = useState<JobRecord[]>([]);
+  const [queueError, setQueueError] = useState("");
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const t = useUiText();
@@ -41,6 +46,19 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
   const keyword = financeSearchText(search);
   const rows = companies.filter((record) => (!companyFilter || companyFilter === record.id) &&
     [record.company, ...columns.map(({ id }) => record[id])].some((value) => financeSearchText(value ?? "").includes(keyword)));
+  const pendingNames = new Map<string, { name: string; count: number }>();
+  for (const job of jobs) {
+    const name = job.customer?.trim();
+    if (!name || job.deleted || findCompany(companies, name, job.customerTag)) continue;
+    const key = companyTag(name);
+    const entry = pendingNames.get(key) ?? { name, count: 0 };
+    entry.count++;
+    pendingNames.set(key, entry);
+  }
+
+  useEffect(() => {
+    if (isClients && canEdit) return subscribeJobs(setJobs, () => setQueueError("Không tải được tên khách hàng từ dự án."));
+  }, [isClients, canEdit]);
 
   useEffect(() => subscribeCompanies(catalog, setRecords, (failure) => {
     setLoadError(failure.code === "permission-denied"
@@ -49,9 +67,26 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
   }), [catalog]);
   useEffect(() => { if (editor && !dialog.current?.open) dialog.current?.showModal(); }, [editor]);
 
-  function open(record: CompanyRecord | "new") {
+  function open(record: CompanyRecord | "new", name = "") {
     setError("");
+    setSourceName(name);
     setEditor(record);
+  }
+
+  async function mergeName(event: FormEvent<HTMLFormElement>, name: string) {
+    event.preventDefault();
+    if (busy || !canEdit) return;
+    const id = String(new FormData(event.currentTarget).get("clientId") ?? "");
+    if (!id) return;
+    setBusy(true);
+    setQueueError("");
+    try {
+      await confirmClientAlias(name, id);
+    } catch (failure) {
+      setQueueError(failure instanceof Error ? failure.message : "Không xác nhận được tên trùng.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,7 +103,7 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
         highlight: read("highlight"), referral: read("referral"),
         ...(!isClients ? { bankName: read("bankName"), bankAccount: read("bankAccount"),
           bankBranch: read("bankBranch"), identityNumber: read("identityNumber") } : {}),
-      }, current);
+      }, current, sourceName || undefined);
       dialog.current?.close();
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "";
@@ -91,6 +126,28 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
         {isClients ? "Thêm khách hàng" : "Thêm đối tác"}
       </button>}
     </header>
+    {isClients && canEdit && !loadError && <>
+      {queueError && <p className="error-text" role="alert">{queueError}</p>}
+      {records && pendingNames.size > 0 && <details className="dashboard-history">
+        <summary>Tên khách hàng cần chuẩn hóa · {pendingNames.size}</summary>
+        <ul className="ms-work-records">
+          {[...pendingNames].sort(([, left], [, right]) => left.name.localeCompare(right.name, "vi")).map(([key, item]) =>
+            <li key={key}>
+              <div className="ms-work-heading"><strong>{item.name}</strong><span>{item.count} dự án</span></div>
+              <form className="inline-actions" onSubmit={(event) => void mergeName(event, item.name)}>
+                <button type="button" className="ghost-btn" disabled={busy} onClick={() => open("new", item.name)}>Chốt tên chuẩn</button>
+                {companies.length > 0 && <>
+                  <select aria-label={`Khách hàng chuẩn cho ${item.name}`} name="clientId" defaultValue="" required disabled={busy}>
+                    <option value="">Chọn khách hàng chuẩn</option>
+                    {companies.map((company) => <option key={company.id} value={company.id}>{company.company}</option>)}
+                  </select>
+                  <button type="submit" className="primary-btn" disabled={busy}>Xác nhận trùng</button>
+                </>}
+              </form>
+            </li>)}
+        </ul>
+      </details>}
+    </>}
     <div className="form-grid finance-filters">
       <label><UiText id={isClients ? "Search clients" : "Search partners"} />
         <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -120,7 +177,7 @@ function CatalogList({ catalog, canCreate, canEdit }: { catalog: CompanyCatalog;
       <h2 id="company-editor">{current ? (isClients ? "Chỉnh sửa công ty" : "Chỉnh sửa đối tác") : isClients ? "Thêm khách hàng" : "Thêm đối tác"}</h2>
       <form className="form-grid" key={current?.id ?? "new"} onSubmit={submit}>
         <NameSuggestions name="company" label={isClients ? "Công ty" : "Công ty (tùy chọn)"} required={isClients}
-            initial={current?.company} currentId={current?.id} busy={busy}
+            initial={current?.company ?? sourceName} currentId={current?.id} busy={busy}
             candidates={companies.filter((record) => record.company).map((record) => ({ id: record.id, name: record.company, context: record.contact }))}
             onPick={(id) => {
               const record = companies.find((item) => item.id === id);

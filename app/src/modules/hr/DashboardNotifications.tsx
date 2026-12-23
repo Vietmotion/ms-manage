@@ -3,7 +3,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Link } from "react-router-dom";
 import { db } from "../../firebase/config";
 import { useAuth } from "../../core/hooks/useAuth";
-import { isCeo } from "../../core/types/auth";
+import { canReviewOvertime, isCeo } from "../../core/types/auth";
 import type { EmployeeRecord, NotificationRecord, TaskRecord } from "../../core/types/domain";
 import { markNotificationRead, subscribeNotifications } from "../../core/services/repositories/notifications.repository";
 import { subscribeTasksDueOn } from "../../core/services/repositories/tasks.repository";
@@ -113,15 +113,14 @@ export function DashboardNotifications({ uid }: { uid: string }) {
       </li>)}
     </ul>
     {!failed && !inbox.length && !actionable.length && <p className="muted">Chưa có thông báo cá nhân.</p>}
+    {canReviewOvertime(user) && <ReviewNotices />}
     {isCeo(user) && <CeoNotices uid={uid} today={today} />}
   </section>;
 }
 
-function CeoNotices({ uid, today }: { uid: string; today: string }) {
-  const [access, setAccess] = useState(0);
+function ReviewNotices() {
   const [leave, setLeave] = useState(0);
   const [overtime, setOvertime] = useState(0);
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -129,12 +128,32 @@ function CeoNotices({ uid, today }: { uid: string; today: string }) {
     const pending = (path: string, setCount: (count: number) => void) =>
       onSnapshot(query(collection(db, path), where("status", "==", "pending")), (snapshot) => setCount(snapshot.size), fail);
     const stops = [
-      subscribePendingAccess(setAccess, fail),
       pending("leaveRequests", setLeave),
       pending("overtimeRequests", setOvertime),
-      subscribeEmployees(uid, "admin", setEmployees, fail),
     ];
     return () => stops.forEach((stop) => stop());
+  }, []);
+
+  return <div className="stack-gap dashboard-ceo-notices">
+    <h4>Yêu cầu chờ duyệt</h4>
+    {failed && <p className="error-text" role="alert">Một số mục cần duyệt chưa tải được.</p>}
+    <div className="inline-actions">
+      <Link className="ghost-btn" to="/hr/leave">Đơn nghỉ chờ duyệt · {leave}</Link>
+      <Link className="ghost-btn" to="/hr/overtime">OT chờ duyệt · {overtime}</Link>
+    </div>
+  </div>;
+}
+
+function CeoNotices({ uid, today }: { uid: string; today: string }) {
+  const [access, setAccess] = useState(0);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const fail = () => setFailed(true);
+    const stopAccess = subscribePendingAccess(setAccess, fail);
+    const stopEmployees = subscribeEmployees(uid, "admin", setEmployees, fail);
+    return () => { stopAccess(); stopEmployees(); };
   }, [uid]);
 
   const nextWeek = employmentDate(new Date(Date.parse(today + "T12:00:00+07:00") + 7 * 86_400_000));
@@ -149,8 +168,6 @@ function CeoNotices({ uid, today }: { uid: string; today: string }) {
     {failed && <p className="error-text">Một số mục cần duyệt chưa tải được.</p>}
     <div className="inline-actions">
       <Link className="ghost-btn" to="/my-work/access">Đăng nhập chờ duyệt · {access}</Link>
-      <Link className="ghost-btn" to="/hr/leave">Đơn nghỉ chờ duyệt · {leave}</Link>
-      <Link className="ghost-btn" to="/hr/overtime">OT chờ duyệt · {overtime}</Link>
     </div>
     {probation.length > 0 && <ul className="ms-work-records">
       {probation.map((person) => <li key={person.id}><Link to="/hr">{person.name} · Lên chính thức {person.date}</Link></li>)}

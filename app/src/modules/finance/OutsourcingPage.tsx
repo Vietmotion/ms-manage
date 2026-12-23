@@ -1,5 +1,6 @@
 import { SearchInput } from "../../core/components/SearchInput";
-import { CompanySelect, findCompany, useCompanies } from "../jobs/CompanySelect";
+import { findCompany, useCompanies } from "../jobs/CompanySelect";
+import { NameSuggestions } from "../jobs/NameSuggestions";
 import { companyDisplayName } from "../../core/services/repositories/company-catalog.repository";
 import { UiText, useUiText } from "../../core/components/UiText";
 import { ColumnPicker, useColumnVisibility } from "../../core/components/ColumnPicker";
@@ -75,12 +76,12 @@ export function OutsourcingPage() {
           const date = read(slot + "Date");
           return amount === null && !date ? null : { amount: amount ?? 0, date };
         }
-        const supplierId = read("supplier");
+        const supplierId = read("supplierTag");
         const partner = catalog.find((record) => record.id === supplierId);
-        const supplier = partner ? companyDisplayName(partner) : supplierId === "__legacy__" ? current?.supplier ?? "" : "";
+        const supplier = partner ? companyDisplayName(partner) : read("supplier");
         await saveOutsource({
           jobId: read("jobId"), supplier,
-          ...(partner ? { supplierTag: partner.id } : current?.supplierTag ? { supplierTag: current.supplierTag } : {}),
+          ...(supplierId ? { supplierTag: supplierId } : {}),
           signedDate: read("signedDate"), notes: read("notes"),
           amount: parseWholeVnd(read("amount")) ?? 0,
           payment1: readPayment("payment1"), payment2: readPayment("payment2"), payment3: readPayment("payment3")
@@ -175,7 +176,11 @@ export function OutsourcingPage() {
           <label>Job <select name="jobId" defaultValue={current?.jobId ?? ""} required>
             <option value="" disabled>Chọn job</option>{jobs?.map((job) => <option key={job.id} value={job.id}>{jobLabel(job.id)}</option>)}
           </select></label>
-          <label>Đơn vị outsource <CompanySelect name="supplier" companies={catalog} current={current?.supplier} currentId={current?.supplierTag} required /></label>
+          <NameSuggestions name="supplier" label="Đơn vị outsource" initial={current ? supplierLabel(current) : ""}
+            selectionField="supplierTag" initialSelection={current?.supplierTag} busy={busy} required useName
+            candidates={catalog.map((record) => ({
+              id: record.id, name: companyDisplayName(record), context: record.company ? record.contact : undefined
+            }))} />
           <div className="ms-work-two">
             <label>Ngày ký hợp đồng <input type="date" name="signedDate" defaultValue={current?.signedDate ?? employmentDate()} required /></label>
             <label>Số tiền sau VAT/PIT <MoneyInput name="amount" amount={current?.amount} required /></label>

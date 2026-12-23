@@ -48,7 +48,7 @@ export function FinanceProjects({ uid, canEdit, canManagePayments, jobs, project
   const catalog = useCompanies("clients");
   const customerLabel = (job: JobRecord) => findCompany(catalog, job.customer ?? "", job.customerTag)?.company ?? job.customer ?? "";
   const names = clientNames(catalog, jobs.map(customerLabel));
-  const clients = [...names.values()].sort((a, b) => a.localeCompare(b, "vi"));
+  const clients = [...new Set(names.values())].sort((a, b) => a.localeCompare(b, "vi"));
   const keyword = financeSearchText(search);
   const activeProjects = jobs.filter((job) => !job.deleted);
   const visible = activeProjects.filter((job) => (!statusFilter || projectPhase(job) === statusFilter) &&

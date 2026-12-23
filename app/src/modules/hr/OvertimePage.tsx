@@ -1,7 +1,7 @@
 import { UiText } from "../../core/components/UiText";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
-import { hrQueryRole } from "../../core/types/auth";
+import { canReviewOvertime, hrQueryRole } from "../../core/types/auth";
 import { useAuth } from "../../core/hooks/useAuth";
 import type { EmployeeRecord } from "../../core/types/domain";
 import { durationLabel, overtimeAdjustments, overtimePercentage, overtimeStatuses, type DailyWorkTotal, type OvertimeStatus } from "../../core/utils/employee-work";
@@ -15,7 +15,7 @@ import { jobDisplayId, subscribeJobs, type JobRecord } from "../../core/services
 
 export function OvertimePage() {
   const { user } = useAuth();
-  const canRead = user?.role === "admin" || user?.accessTeam === "admin";
+  const canRead = canReviewOvertime(user);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [totals, setTotals] = useState<DailyWorkTotal[]>([]);
@@ -49,7 +49,7 @@ export function OvertimePage() {
 
   async function review(event: FormEvent<HTMLFormElement>, request: OvertimeRequest) {
     event.preventDefault();
-    if (user?.role !== "admin" || submitting) return;
+    if (!user || !canRead || submitting) return;
     const form = event.currentTarget;
     const data = new FormData(form, (event.nativeEvent as SubmitEvent).submitter);
     const decision = data.get("decision");
@@ -103,7 +103,7 @@ export function OvertimePage() {
           <p><strong>Nội dung OT</strong> · {request.reason || "—"}</p>
           {request.reviewNote && <p><strong>Phản hồi gần nhất</strong> · {request.reviewNote}</p>}
           {request.response && <p><strong>Giải trình của nhân sự</strong> · {request.response}</p>}
-          {request.status === "pending" && user?.role === "admin" && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
+          {request.status === "pending" && canRead && <form className="form-grid" onSubmit={(event) => void review(event, request)}>
             <label>Phản hồi <textarea name="note" rows={2} maxLength={1000} /></label>
             <div className="inline-actions">
               <button name="decision" value="approved" className="primary-btn" disabled={submitting}>Duyệt!</button>

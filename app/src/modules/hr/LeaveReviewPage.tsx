@@ -28,7 +28,7 @@ export function LeaveReviewPage() {
   }, [user, employees]);
 
   async function review(id: string, status: "approved" | "rejected") {
-    if (!user || user.accessTeam === "admin" || busy) return;
+    if (!user || busy) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -64,7 +64,7 @@ export function LeaveReviewPage() {
       </div>
       <p>{request.startDate.slice(0, 10)} → {request.endDate.slice(0, 10)}</p>
       <p>{request.reason}</p>
-      {request.status === "pending" && user?.accessTeam !== "admin" && <div className="inline-actions">
+      {request.status === "pending" && user && <div className="inline-actions">
         <button type="button" className="primary-btn" disabled={busy} onClick={() => void review(request.id, "approved")}>Duyệt</button>
         <button type="button" className="danger-btn" disabled={busy} onClick={() => void review(request.id, "rejected")}>Từ chối</button>
       </div>}

@@ -344,7 +344,7 @@ service cloud.firestore {
         request.resource.data.approverUid == null && request.resource.data.approvedAt == null &&
         request.resource.data.rejectionReason == null && request.resource.data.attachmentPath == null &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if (hasRole(['admin', 'hr']) || isDirectManager(resource.data.employeeId)) &&
+      allow update: if (hasRole(['admin', 'hr']) || hasAccessTeam(['admin']) || isDirectManager(resource.data.employeeId)) &&
         resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected'] &&
         request.resource.data.approverUid == uid() && request.resource.data.updatedAt == request.time &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -579,7 +579,7 @@ service cloud.firestore {
 
     match /companyNameClaims/{catalog}/names/{nameId} {
       allow get: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && canCreateCompany();
-      allow list: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && isCeo();
+      allow list: if (catalog == 'clientCatalog' && canCreateCompany()) || (catalog == 'partnerCatalog' && isCeo());
       allow create: if (catalog == 'clientCatalog' || catalog == 'partnerCatalog') && isCeo() &&
         request.resource.data.keys().hasOnly(['companyId']) && request.resource.data.companyId is string &&
         existsAfter(/databases/$(database)/documents/$(catalog)/$(request.resource.data.companyId));
@@ -686,7 +686,7 @@ service cloud.firestore {
         validMinutes(request.resource.data, 0) && validOvertimeJob(request.resource.data) &&
         hasWorkTotalForOvertime(requestId, request.resource.data);
       allow update: if request.resource.data.updatedAt == request.time && (
-        (hasRole(['admin']) && resource.data.status == 'pending' &&
+        ((hasRole(['admin']) || hasAccessTeam(['admin'])) && resource.data.status == 'pending' &&
           request.resource.data.status in ['approved', 'rejected', 'clarification'] &&
           request.resource.data.reviewedBy == uid() &&
           ((request.resource.data.status == 'approved' && request.resource.data.reviewNote == '') ||

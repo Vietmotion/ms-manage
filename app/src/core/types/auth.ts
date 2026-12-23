@@ -18,6 +18,7 @@ export const isCeo = (user: AppUser | null) => user?.role === "admin" && user.em
 export const canReadFullFinance = (user: AppUser | null) => isCeo(user) || user?.accessTeam === "admin";
 export const canManageEmployees = (user: AppUser | null) => user?.role === "admin" || user?.role === "hr" || user?.accessTeam === "admin";
 export const canManageFinance = canReadFullFinance;
+export const canReviewOvertime = (user: AppUser | null) => user?.role === "admin" || user?.accessTeam === "admin";
 export const canReadFinance = (user: AppUser | null) => canReadFullFinance(user) || user?.accessTeam === "account";
 export const canReadHr = (user: AppUser | null) => user?.accessTeam === "admin" ||
   user?.role === "admin" || user?.role === "hr" || user?.role === "manager";
