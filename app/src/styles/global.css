@@ -1497,6 +1497,38 @@ a {
   background: var(--accent-soft);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .tasks-sort-button {
+    position: relative;
+    gap: 0;
+  }
+
+  .tasks-sort-button .tasks-sort-icon {
+    position: absolute;
+    inset-inline-start: 0;
+    width: 1.15rem;
+    opacity: 0;
+  }
+
+  .tasks-sort-button:is(:hover, :focus-visible) {
+    padding-inline-start: 1.5rem;
+  }
+
+  .tasks-sort-button:is(:hover, :focus-visible) .tasks-sort-icon {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tasks-sort-button {
+    transition: padding-inline-start 120ms ease-out;
+  }
+
+  .tasks-sort-icon {
+    transition: opacity 120ms ease-out;
+  }
+}
+
 .tasks-table-header {
   background: var(--table-header-bg);
   border-bottom: 1px solid var(--table-border);
@@ -2214,8 +2246,46 @@ a {
   margin-top: 6px;
 }
 
-.comment-item-actions button {
+.comment-item-actions button:not(.task-icon-action) {
   padding: 4px 8px;
+}
+
+.task-icon-action {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.task-icon-action svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.task-icon-action:hover:not(:disabled),
+.task-detail-menu[open] > .task-icon-action {
+  background: var(--accent-soft);
+  border-color: var(--accent-500);
+}
+
+.comment-item-actions .task-icon-action {
+  width: 30px;
+  height: 30px;
+}
+
+.task-icon-action.task-icon-delete:hover:not(:disabled) {
+  color: var(--danger-text, #d34e60);
 }
 
 .comment-input-area {

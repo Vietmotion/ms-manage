@@ -13,21 +13,32 @@ function salaryOn(pay: EmployeeCompensation | undefined, date: string) {
   return null;
 }
 
-export function monthlyOvertime(
+export function approvedOvertimeDetails(
   month: string, requests: OvertimeRequest[], totals: DailyWorkTotal[], compensation: Record<string, EmployeeCompensation>
 ) {
   const approved = requests.filter((request) => request.status === "approved" && request.date.startsWith(month + "-"));
   const adjustments = overtimeAdjustments(approved, totals);
   const workdays = standardWorkdays(month);
-  const rows = new Map<string, { count: number; submitted: number; minutes: number; missingDays: number; missingRates: number; rate: number | null; mixedRates: boolean; amount: number }>();
-  for (const request of approved) {
-    const row = rows.get(request.employeeId) ??
-      { count: 0, submitted: 0, minutes: 0, missingDays: 0, missingRates: 0, rate: null, mixedRates: false, amount: 0 };
+  return approved.map((request) => {
     const pay = compensation[request.employeeId];
     const salary = salaryOn(pay, request.date);
     const hourly = pay?.salaryHistory?.length ? null : pay?.officialProfile?.hourlyPayVnd ?? null;
     const rate = workdays && salary !== null ? salary / (workdays * requiredWorkMinutes / 60) : hourly;
     const adjustment = adjustments.get(request.id);
+    const percent = overtimePercentage(request.date);
+    const amount = !adjustment || (adjustment.eligible > 0 && rate === null)
+      ? null : adjustment.eligible * percent * (rate ?? 0) / 6000;
+    return { request, rate, adjustment, percent, amount };
+  });
+}
+
+export function monthlyOvertime(
+  month: string, requests: OvertimeRequest[], totals: DailyWorkTotal[], compensation: Record<string, EmployeeCompensation>
+) {
+  const rows = new Map<string, { count: number; submitted: number; minutes: number; missingDays: number; missingRates: number; rate: number | null; mixedRates: boolean; amount: number }>();
+  for (const { request, rate, adjustment, amount } of approvedOvertimeDetails(month, requests, totals, compensation)) {
+    const row = rows.get(request.employeeId) ??
+      { count: 0, submitted: 0, minutes: 0, missingDays: 0, missingRates: 0, rate: null, mixedRates: false, amount: 0 };
     row.count++;
     row.submitted += request.minutes;
     row.minutes += adjustment?.eligible ?? 0;
@@ -35,7 +46,7 @@ export function monthlyOvertime(
     if (rate !== null) {
       row.mixedRates ||= row.rate !== null && row.rate !== rate;
       row.rate = rate;
-      row.amount += (adjustment?.eligible ?? 0) * overtimePercentage(request.date) * rate / 6000;
+      row.amount += amount ?? 0;
     } else if (adjustment?.eligible) row.missingRates++;
     rows.set(request.employeeId, row);
   }

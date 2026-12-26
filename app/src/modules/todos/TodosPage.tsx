@@ -25,6 +25,7 @@ import { jobDisplayId, saveJob, subscribeJobs, type JobRecord } from "../../core
 import { createNotification } from "../../core/services/repositories/notifications.repository";
 import { TaskCommentBody } from "./TaskCommentBody";
 import { TaskCommentInput } from "./TaskCommentInput";
+import { TableSortIcon } from "../../core/components/TableSortIcon";
 import { addJobToTaskBoard, type TaskBoard } from "../../core/services/repositories/task-boards.repository";
 import { exactName, suggestNames } from "../jobs/NameSuggestions";
 
@@ -1823,14 +1824,7 @@ export function TodosPage({ scope = "all", board, boards, navigation, boardSetti
                     column,
                     direction: previous?.column === column && previous.direction === 1 ? -1 : 1
                   }))}>
-                  <span className="tasks-sort-icon">
-                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor"
-                      strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M6 2v8" />
-                      {(!active || listSort.direction === 1) && <path d="m3.75 4.25 2.25-2.25 2.25 2.25" />}
-                      {(!active || listSort.direction === -1) && <path d="m3.75 7.75 2.25 2.25 2.25-2.25" />}
-                    </svg>
-                  </span>
+                  <TableSortIcon direction={active ? listSort.direction : undefined} />
                   {column === "#" ? "#" : <UiText id={column} />}
                 </button>;
               })}
@@ -2324,12 +2318,14 @@ export function TodosPage({ scope = "all", board, boards, navigation, boardSetti
           >
             <div className="modal-topbar">
               {!selectedTask.scoreApproved && <details ref={taskDetailMenuRef} className="task-detail-menu">
-                <summary className="ghost-btn" aria-label="Thao tác task">⋯</summary>
+                <summary className="task-icon-action" aria-label="Thao tác task" title="Thao tác task">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" /></svg>
+                </summary>
                 <button type="button" className="danger-btn" disabled={isSavingDetails}
                   onClick={() => void onDeleteTask(selectedTask)}>Xóa task</button>
               </details>}
-              <button type="button" className="modal-close-btn" onClick={closeDetailModal}>
-                X
+              <button type="button" className="task-icon-action" aria-label={t("Close")} title={t("Close")} onClick={closeDetailModal}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
               </button>
             </div>
 

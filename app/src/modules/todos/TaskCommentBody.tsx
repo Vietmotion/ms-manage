@@ -54,9 +54,14 @@ export function TaskCommentBody({ comment, canEdit }: { comment: TaskCommentReco
     ) : <>
       <p className="comment-item-body">{comment.body}</p>
       {canEdit && <div className="comment-item-actions">
-        <button type="button" className="ghost-btn" disabled={busy}
-          onClick={() => { setDraft({ original: comment, body: comment.body }); setError(false); }}><UiText id="Edit" /></button>
-        <button type="button" className="ghost-btn" disabled={busy} onClick={() => void remove()}><UiText id="Delete" /></button>
+        <button type="button" className="task-icon-action" disabled={busy} aria-label={t("Edit")} title={t("Edit")}
+          onClick={() => { setDraft({ original: comment, body: comment.body }); setError(false); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4.8 15Z" /></svg>
+        </button>
+        <button type="button" className="task-icon-action task-icon-delete" disabled={busy}
+          aria-label={t("Delete")} title={t("Delete")} onClick={() => void remove()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6" /></svg>
+        </button>
       </div>}
     </>}
     {error && <p className="error-text" role="alert"><UiText id="Could not update this comment. Try again." /></p>}

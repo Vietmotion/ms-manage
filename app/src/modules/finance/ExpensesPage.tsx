@@ -9,6 +9,7 @@ import { deleteExpense, expenseCategories, expenseMethods, saveExpense, subscrib
 import { employmentDate } from "../../core/utils/employee-pay";
 import { FinanceNotes, FinanceNotesInput } from "./FinanceNotes";
 import { financeSearchText } from "./finance-search";
+import { ApprovedOvertimeExpenses } from "./ApprovedOvertimeExpenses";
 
 type Editor = "new" | { expense: Expense; remove: boolean };
 
@@ -135,6 +136,7 @@ export function ExpensesPage() {
         </tr>)}</tbody>
       </table></div> : !loadError && <p className="muted">{expenses?.length ? "Không có khoản chi phù hợp."
         : expenses ? "Chưa có khoản chi." : "Đang tải khoản chi…"}</p>}
+      {user && <ApprovedOvertimeExpenses key={user.uid} uid={user.uid} month={month} search={search} />}
     </>}
     {editor && <dialog {...{ closedby: "any" }} ref={dialog} className="modal-content hr-create-dialog" aria-labelledby="expense-editor"
       onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={() => setEditor(null)}>

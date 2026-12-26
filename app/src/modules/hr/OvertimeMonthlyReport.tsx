@@ -1,4 +1,5 @@
 import { UiText } from "../../core/components/UiText";
+import { TableSortIcon } from "../../core/components/TableSortIcon";
 import { useState } from "react";
 import { monthlyOvertime } from "../../core/utils/payroll";
 import type { EmployeeCompensation } from "../../core/services/repositories/employee-profiles.repository";
@@ -55,7 +56,7 @@ export function OvertimeMonthlyReport({ month, requests, totals, profiles, compe
                 onClick={() => setSort((previous) => ({
                   column, direction: previous.column === column && previous.direction === 1 ? -1 : 1
                 }))}>
-                <span className="tasks-sort-icon" aria-hidden="true">{active ? (sort.direction === 1 ? "↑" : "↓") : "↕"}</span>
+                <TableSortIcon direction={active ? sort.direction : undefined} />
                 {label}
               </button>
             </th>;

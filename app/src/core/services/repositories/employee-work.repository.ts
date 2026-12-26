@@ -56,9 +56,10 @@ export async function saveWorkLog(owner: Owner, date: string, startTime: string,
   });
 }
 
-export function subscribeOvertime(uid: string | null, onData: (records: OvertimeRequest[]) => void, onError: (error: unknown) => void) {
+export function subscribeOvertime(uid: string | null, onData: (records: OvertimeRequest[]) => void, onError: (error: unknown) => void, status?: OvertimeStatus) {
   const requests = collection(db, "overtimeRequests");
-  return onSnapshot(uid ? query(requests, where("userUid", "==", uid)) : requests,
+  const filters = [...(uid ? [where("userUid", "==", uid)] : []), ...(status ? [where("status", "==", status)] : [])];
+  return onSnapshot(query(requests, ...filters),
     (snapshot) => onData(snapshot.docs.map((record) => ({ ...record.data(), id: record.id, ...displayTimes(record.data() as { startMinute: number; endMinute: number }) } as OvertimeRequest))
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))), onError);
 }
